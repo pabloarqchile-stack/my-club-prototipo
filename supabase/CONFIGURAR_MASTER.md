@@ -21,14 +21,23 @@ Para cambiar la clave: en el ingreso, RECUPERAR MI CLAVE. Nunca guardes una clav
 Desde el panel: Más → Usuarios Master → Agregar usuario, con sus accesos. Si la persona no tiene cuenta en My Club,
 crea su clave en `https://demo.app-myclub.cl/#/master-clave` con ese mismo email.
 
-## Modelo de cobro
-- Chile: `price_clp` pesos por deportista hábil al mes (parte en $1.000). Resto del mundo: `price_usd` dólares (parte en US$ 1, se cambia en Tarifas).
-- El país de cada club (`clubs.country`, parte en CL) define la moneda.
-- A cada club se le aplica la mejor promoción vigente y después sus descuentos.
-- Cada mes se guarda la mensualidad de cada club desde el mes en que se aplica la migración (`billing_start`); no se cobran meses anteriores.
-- Estado del club: 0 a 2 meses impagos Activo, 3 a 4 En revisión, 5 o más Inactivo. Solo el dueño puede fijarlo a mano (Clubes → club → Cambiar estado).
-- Un club inactivo solo puede ver y pagar su mensualidad. Paga en Mensualidad My Club con las formas de pago que agregues en Más → Formas de pago, y avisa que pagó.
-- Confirmas el pago en Ingresos y egresos → Pagos informados por confirmar. Los gastos de My Club y otros pagos se registran a mano ahí mismo.
+## Modelo de cobro (por usuario, desde diciembre de 2026)
+- Deportistas, apoderados, entrenadores (profesores y cuerpo técnico) y proveedores pagan su propia cuota cada mes.
+- El club y la federación pagan una cuota por cada usuario que entra con su perfil: su propia cuenta y cada directivo activo con cuenta. El directivo no paga aparte: tiene el estado del club y su botón PAGAR paga la mensualidad del club. El club no paga por sus deportistas ni apoderados.
+- Un directivo que el club desactiva deja de contar para el club y pasa a pagar su propia cuota.
+- Chile: `price_clp` pesos por usuario al mes (parte en $1.000). Fuera de Chile: `price_usd` dólares (parte en US$ 1). Se cambian en Tarifas.
+- El país de cada cuenta (parte en Chile) define la moneda. El usuario lo cambia en Mensualidad My Club; tú, en Cuentas → cuenta.
+- Exentos: los deportistas cuyos clubes no cobran mensualidad. Un deportista sin club paga.
+- A cada usuario se le aplica la mejor promoción vigente; los descuentos de un club se aplican a la cuenta de ese club.
+- Se cobra desde el mes en que se aplicó la migración `cobro_por_usuario` (o desde el alta de la cuenta); no se cobran meses anteriores. Cada mes vence el último día.
+- Estado de cada usuario: 0 o 1 mes vencido Hábil, 2 En revisión (la app se ve en gris, sigue funcionando y aparece el botón PAGAR amarillo), 3 o más Inhabilitado (todo bloqueado, solo el botón PAGAR rojo). Solo el dueño puede fijarlo a mano (Cuentas → cuenta → Cambiar estado).
+- Al pagar con Mercado Pago, o al tocar "Ya pagué", la cuenta queda hábil de inmediato. Confirmas los pagos informados en Ingresos y egresos → Pagos informados por confirmar; si rechazas uno, la deuda vuelve.
+
+## Link de pago de los botones PAGAR
+En Más → Formas de pago → Link de pago de los botones PAGAR, pega el link (debe empezar con https://) y toca Vincular link.
+Lo abren los botones PAGAR de todos los usuarios en los tres estados. Puede llevar `{monto}`, `{meses}` e `{id}`, que se reemplazan
+por el total a pagar, los meses y el ID del usuario, por ejemplo `https://tu-link-de-pago?monto={monto}&ref={id}`.
+Si tu link tiene un monto fijo, úsalo sin esas marcas.
 
 ## 4. Formas de pago de My Club
-Antes de que los clubes paguen, agrega al menos una en Más → Formas de pago (cuenta para transferencias, link de pago u otras instrucciones).
+Además del link de pago, puedes agregar otras en Más → Formas de pago (cuenta para transferencias, link de pago u otras instrucciones).

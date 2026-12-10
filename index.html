@@ -103,6 +103,23 @@ body.ocupado .btn{opacity:.6;pointer-events:none}
 .btns{display:flex;gap:10px;margin-top:12px}.btns .btn{flex:1}
 .ibtn{width:44px;height:44px;border-radius:12px;border:0;background:var(--fill);color:var(--text);display:grid;place-items:center;flex-shrink:0}
 .ibtn.on{background:var(--psoft);color:var(--ptext)}
+/* Mensualidad My Club: en revisión todo en gris y operativo; inhabilitado, gris y bloqueado salvo PAGAR */
+#phone.st-rev #hdr,#phone.st-rev #view,#phone.st-rev #tabbar{filter:grayscale(1)}
+#phone.st-inh #hdr,#phone.st-inh #view,#phone.st-inh #tabbar{filter:grayscale(1) opacity(.55);pointer-events:none;user-select:none}
+#paybar{position:absolute;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:40;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#paybar:empty{display:none}
+#paybar.sin-tabs{bottom:calc(20px + env(safe-area-inset-bottom))}
+#paybar>*{pointer-events:auto}
+#paybar.inh{top:0;bottom:0;left:0;right:0;justify-content:center;padding:24px;background:rgba(11,17,27,.18)}
+.pb-btn{border:0;border-radius:999px;min-height:56px;padding:0 28px;font-weight:800;font-size:18px;letter-spacing:.04em;display:inline-flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:pointer}
+#paybar.rev .pb-btn{background:#FFD400;color:#3A2E00}
+#paybar.inh .pb-btn{background:#E5484D;color:#fff;min-height:62px;font-size:20px}
+.pb-sub{font-size:12px;font-weight:700;background:#FFF6C2;color:#5C4A00;padding:3px 10px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.pb-msg{background:var(--card,#fff);color:var(--text);border-radius:18px;padding:16px 18px;text-align:center;display:flex;flex-direction:column;gap:4px;box-shadow:0 8px 28px rgba(0,0,0,.25);max-width:300px}
+.pb-msg b{color:var(--dtext);font-size:17px}.pb-msg span{font-size:14px;color:var(--muted)}
+.btn.pagar{background:var(--primary)}.btn.pagar.revision{background:#FFD400;color:#3A2E00}.btn.pagar.inhabilitado{background:#E5484D;color:#fff}
+.mcard .note{margin-bottom:12px}
+#phone.st-rev #view{padding-bottom:110px}
 /* Insignias */
 .badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:650;padding:3px 9px;border-radius:999px;white-space:nowrap}
 .b-yel{background:#FFD84D;color:#4A3B00}.b-ok{background:var(--asoft);color:var(--atext)}.b-warn{background:var(--wsoft);color:var(--wtext)}
@@ -285,6 +302,7 @@ svg.fill path{fill:currentColor}
   <header class="hdr" id="hdr"></header>
   <main id="view" tabindex="-1"></main>
   <nav class="tabbar" id="tabbar"></nav>
+  <div id="paybar"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div id="layer"></div>
 </div>
@@ -936,7 +954,7 @@ const myDirector = () => { const a = acct(); return a && a.type === 'dirigente' 
 // 'club' es lo que solo hace la cuenta del club.
 function canDo(p) { const a = acct(); if (!a || a.type !== 'dirigente') return true; if (p === 'club') return false; const d = myDirector(); return !!d && d.active && d.perms.includes(p); }
 const TILE_PERM = { deportes: 'deportes', finanzas: 'finanzas', aprobaciones: 'aprobaciones', asambleas: 'asambleas', solicitudes: 'solicitudes', bajas: 'bajas', reclamos: 'bajas', prestamos: 'bajas', jugadores: 'deportistas', apoderados: 'deportistas', entrenadores: 'deportistas', masivo: 'masivo', marketplace: 'marketplace', directivos: 'club', cuerpo: 'cuerpo', infra: 'infra', partidos: 'partidos', encuestas: 'encuestas' };
-const tileOk = id => role() === 'master' ? !M_TAB_PERM[id] || M_TAB_PERM[id]() : id === 'myclub' ? !!(S.session.real && S.myclub) : role() !== 'directivo' || !TILE_PERM[id] || canDo(TILE_PERM[id]);
+const tileOk = id => role() === 'master' ? !M_TAB_PERM[id] || M_TAB_PERM[id]() : id === 'myclub' ? !!MB() : role() !== 'directivo' || !TILE_PERM[id] || canDo(TILE_PERM[id]);
 const ROUTE_PERM = { '/d/deportes': 'deportes', '/d/deportes/:sp': 'deportes', '/d/finanzas': 'finanzas', '/d/pagos-club': 'club', '/d/aprobaciones': 'aprobaciones', '/d/asambleas': 'asambleas', '/d/asamblea/:id': 'asambleas', '/d/solicitudes': 'solicitudes', '/d/bajas': 'bajas', '/d/reclamos': 'bajas', '/d/prestamos': 'bajas', '/d/prestamo/:id': 'bajas', '/d/jugadores': 'deportistas', '/d/apoderados': 'deportistas', '/d/entrenadores': 'deportistas', '/d/masivo': 'masivo', '/d/directivos': 'club', '/marketplace': 'marketplace', '/d/cuerpo': 'cuerpo', '/d/infra': 'infra', '/d/mensualidades': 'finanzas', '/convocatorias': 'partidos', '/convocatorias/:id': 'partidos', '/encuestas': 'encuestas', '/encuestas/nueva': 'encuestas', '/encuestas/:id': 'encuestas' };
 const demoAccount = r => S.accounts.find(a => a.demo && a.role === r);
 function syncCoach() {
@@ -1358,6 +1376,7 @@ function render(nav) {
   const gate = S.session.loggedIn && !r.public && gated() && !GATE_OK.includes(r.path) && !(S.session.real && r.path === '/inicio');
   try { html = gate ? gateScreen() : r.render(p); } catch (e) { console.error(e); html = empty('alert', 'No pudimos abrir esta pantalla', esc(e.message), goBtn('Volver al inicio', '/inicio')); }
   $('#phone').className = r.bare ? 'bare' : '';
+  mcBarra(S.session.loggedIn ? r : null);
   const hdr = $('#hdr'), tb = $('#tabbar');
   hdr.style.display = r.bare ? 'none' : ''; tb.style.display = r.bare || r.noTabs ? 'none' : '';
   if (!r.bare) {
@@ -1386,7 +1405,7 @@ const HOME = {
   jugador: [['calendario', 'Calendario', 'calendar', 'blue', '/calendario'], ['asistencia', 'Asistencia', 'check', 'green', '/asistencia'], ['pagos', 'Pagos', 'card', 'orange', '/pagos'], ['muro', 'Muro', 'image', 'pink', '/muro'], ['mensajes', 'Mensajes', 'chat', 'indigo', '/mensajes'], ['encuestas', 'Encuestas', 'poll', 'purple', '/encuestas'], ['cv', 'Currículum', 'cv', 'teal', '/j/cv'], ['certificado', 'Certificados', 'doc', 'blue', '/j/certificado'], ['credencial', 'Credencial', 'id', 'green', '/j/credencial'], ['unirme', 'Unirme a club', 'userplus', 'yellow', '/unirme'], ['cambio', 'Cambio de club', 'swap', 'indigo', '/cambio-club'], ['renuncia', 'Renuncia', 'userminus', 'red', '/renuncia'], ['rutinas', 'Rutinas', 'dumbbell', 'orange', '/rutinas'], ['escanear', 'Escanear QR', 'scan', 'gray', '/escanear'], ['tramites', 'Mis trámites', 'clipboard', 'teal', '/tramites']],
   apoderado: [['pupilos', 'Pupilos', 'users', 'blue', '/a/pupilos'], ['vincular-hijo', 'Vincular hijo', 'id', 'teal', '/a/vincular-pupilo'], ['pagos', 'Pagos', 'card', 'orange', '/pagos'], ['asistencia', 'Asistencia', 'check', 'green', '/asistencia'], ['calendario', 'Calendario', 'calendar', 'indigo', '/calendario'], ['mensajes', 'Mensajes', 'chat', 'purple', '/mensajes'], ['reportes', 'Reportes', 'chart', 'teal', '/a/reportes'], ['registrar', 'Registrar hijo', 'userplus', 'yellow', '/a/registrar-hijo'], ['encuestas', 'Encuestas', 'poll', 'pink', '/encuestas'], ['cambio', 'Cambio de club', 'swap', 'indigo', '/cambio-club'], ['renuncia', 'Renuncia', 'userminus', 'red', '/renuncia'], ['escanear', 'Escanear QR', 'scan', 'gray', '/escanear'], ['tramites', 'Trámites', 'clipboard', 'teal', '/tramites']],
   entrenador: [['eventos', 'Partidos y entrenos', 'calendar', 'blue', '/e/eventos'], ['partidos', 'Partidos y torneos', 'trophy', 'orange', '/convocatorias'], ['plantel', 'Plantel', 'users', 'green', '/e/plantel'], ['torneos', 'Base de torneos', 'trophy', 'yellow', '/torneos'], ['proponer', 'Proponer', 'flag', 'orange', '/e/proponer'], ['encuestas', 'Encuestas', 'poll', 'purple', '/encuestas'], ['masivo', 'Mensaje masivo', 'megaphone', 'pink', '/e/masivo'], ['ingresos', 'Ingresos', 'money', 'green', '/e/ingresos'], ['rutinas', 'Rutinas', 'dumbbell', 'teal', '/rutinas'], ['staff', 'Cuerpo técnico', 'shield', 'indigo', '/e/staff'], ['carga', 'Carga masiva', 'upload', 'gray', '/e/carga'], ['marketplace', 'Marketplace', 'store', 'red', '/marketplace']],
-  directivo: [['myclub', 'Mensualidad My Club', 'card', 'teal', '/d/myclub'], ['deportes', 'Deportes del club', 'grid', 'blue', '/d/deportes'], ['finanzas', 'Finanzas', 'bank', 'green', '/d/finanzas'], ['aprobaciones', 'Aprobaciones', 'vote', 'orange', '/d/aprobaciones'], ['asambleas', 'Asambleas', 'hall', 'purple', '/d/asambleas'], ['solicitudes', 'Solicitudes', 'userplus', 'teal', '/d/solicitudes'], ['bajas', 'Bajas y renuncias', 'userminus', 'red', '/d/bajas'], ['reclamos', 'Reclamos', 'flag', 'yellow', '/d/reclamos'], ['prestamos', 'Préstamos', 'swap', 'indigo', '/d/prestamos'], ['jugadores', 'Deportistas', 'users', 'pink', '/d/jugadores'], ['apoderados', 'Apoderados', 'users', 'orange', '/d/apoderados'], ['entrenadores', 'Entrenadores', 'clipboard', 'purple', '/d/entrenadores'], ['directivos', 'Directivos', 'shield', 'indigo', '/d/directivos'], ['cuerpo', 'Cuerpo técnico', 'clipboard', 'green', '/d/cuerpo'], ['infra', 'Infraestructura', 'building', 'teal', '/d/infra'], ['partidos', 'Partidos y torneos', 'trophy', 'yellow', '/convocatorias'], ['encuestas', 'Encuestas', 'poll', 'purple', '/encuestas'], ['masivo', 'Mensaje masivo', 'megaphone', 'gray', '/d/masivo'], ['marketplace', 'Marketplace', 'store', 'blue', '/marketplace']],
+  directivo: [['myclub', 'Mensualidad My Club', 'card', 'teal', '/mi-mensualidad'], ['deportes', 'Deportes del club', 'grid', 'blue', '/d/deportes'], ['finanzas', 'Finanzas', 'bank', 'green', '/d/finanzas'], ['aprobaciones', 'Aprobaciones', 'vote', 'orange', '/d/aprobaciones'], ['asambleas', 'Asambleas', 'hall', 'purple', '/d/asambleas'], ['solicitudes', 'Solicitudes', 'userplus', 'teal', '/d/solicitudes'], ['bajas', 'Bajas y renuncias', 'userminus', 'red', '/d/bajas'], ['reclamos', 'Reclamos', 'flag', 'yellow', '/d/reclamos'], ['prestamos', 'Préstamos', 'swap', 'indigo', '/d/prestamos'], ['jugadores', 'Deportistas', 'users', 'pink', '/d/jugadores'], ['apoderados', 'Apoderados', 'users', 'orange', '/d/apoderados'], ['entrenadores', 'Entrenadores', 'clipboard', 'purple', '/d/entrenadores'], ['directivos', 'Directivos', 'shield', 'indigo', '/d/directivos'], ['cuerpo', 'Cuerpo técnico', 'clipboard', 'green', '/d/cuerpo'], ['infra', 'Infraestructura', 'building', 'teal', '/d/infra'], ['partidos', 'Partidos y torneos', 'trophy', 'yellow', '/convocatorias'], ['encuestas', 'Encuestas', 'poll', 'purple', '/encuestas'], ['masivo', 'Mensaje masivo', 'megaphone', 'gray', '/d/masivo'], ['marketplace', 'Marketplace', 'store', 'blue', '/marketplace']],
   federacion: [['dashboard', 'Dashboard', 'chart', 'blue', '/f/dashboard'], ['clubes', 'Clubes', 'building', 'green', '/f/clubes'], ['comunicados', 'Comunicados', 'megaphone', 'orange', '/f/comunicados'], ['valores', 'Valores y cobros', 'money', 'purple', '/f/valores'], ['ficha', 'Ficha tipo', 'clipboard', 'teal', '/f/ficha'], ['estadisticas', 'Estadísticas', 'poll', 'indigo', '/f/estadisticas']],
   proveedor: [['perfil', 'Mi perfil', 'store', 'blue', '/p/perfil'], ['catalogo', 'Catálogo', 'tag', 'green', '/p/catalogo'], ['categorias', 'Categorías', 'grid', 'purple', '/p/categorias'], ['recintos', 'Recintos', 'pin', 'teal', '/p/recintos'], ['cotizaciones', 'Cotizaciones', 'receipt', 'orange', '/p/cotizaciones'], ['torneos', 'Torneos nuevos', 'trophy', 'yellow', '/p/torneos'], ['pagos', 'Pagos recibidos', 'money', 'indigo', '/p/pagos']]
 };
@@ -1416,7 +1435,7 @@ function homeScreen() {
   if (r === 'directivo' && !cid()) return gateScreen();
   if (S.ui.editHome) return sec('Editar inicio') + homeEditor(r);
   const l = homeLayout(r).filter(x => !x.hidden), pins = l.filter(x => x.pinned), rest = l.filter(x => !x.pinned);
-  return (S.session.real ? realHome() : HOME_SUMMARY[r]()) + (pins.length ? sec('Fijados') + `<div class="card"><div class="grid">${pins.map(tile).join('')}</div></div>` : '') +
+  return mcHomeCard() + (S.session.real ? realHome() : HOME_SUMMARY[r]()) + (pins.length ? sec('Fijados') + `<div class="card"><div class="grid">${pins.map(tile).join('')}</div></div>` : '') +
     secLink('Accesos', 'Editar inicio', 'A.homeEdit(true)') + (rest.length ? `<div class="card"><div class="grid">${rest.map(tile).join('')}</div></div>` : pins.length ? '' : empty('grid', 'Sin accesos visibles', 'Ocultaste todos los accesos.', btn('Editar inicio', 'A.homeEdit(true)')));
 }
 const HOME_SUMMARY = {};
@@ -1627,8 +1646,8 @@ route('/perfil', {
     const shown = acc.type === 'club' ? acc.name : m.name;
     return `<div class="card center"><div style="display:flex;justify-content:center;margin-bottom:8px">${acc.type === 'club' ? clubLogo(club(acc.clubId), 72) : avatar(shown, 72, myPhoto(acc))}</div><h3>${esc(shown)}</h3><div class="muted small">${esc(profileSub())}</div><div class="mt8 row wrap gap8" style="justify-content:center">${badge(typeLabel(acc.type))}${badge('ID ' + acc.id, 'mute')}</div>${extra ? `<div class="small muted mt8">${esc(extra)}</div>` : ''}</div>
     ${goBtn('Editar perfil', '/perfil/editar', 's2', 'edit')}<div class="mt8"></div>
-    ${S.session.real ? _master ? btn('Panel Master', 'A.mPanel()', 'naranjo', 'shield') : '' : btn('Cambiar de rol', 'A.roleSheet()', '', 'swap')}<div class="mt12"></div>${items}${clubInfo}
-    ${S.session.real ? '' : `${sec('Modo demo')}<div class="card"><div class="row"><span class="ic c-gray">${icon('fast', 20)}</span><div class="sp"><div class="b">Simular paso del tiempo</div><div class="small muted">Fecha demo: ${fLong(today())}</div></div></div>${timeBtns()}</div>`}
+    ${S.session.real ? _master ? btn('Panel Master', 'A.mPanel()', 'naranjo', 'shield') : '' : btn('Cambiar de rol', 'A.roleSheet()', '', 'swap')}<div class="mt12"></div>${MB() ? list([li({ ic: 'card', color: 'teal', title: 'Mensualidad My Club', sub: MB().exempt ? 'Exento' : MC_ST[MB().state][0] + (mcPorPagar().length ? ' · por pagar ' + mcTotal(mcPorPagar()) : ' · al día'), href: '/mi-mensualidad' })]) : ''}${items}${clubInfo}
+    ${S.session.real ? '' : `${sec('Modo demo')}<div class="card"><div class="row"><span class="ic c-gray">${icon('fast', 20)}</span><div class="sp"><div class="b">Simular paso del tiempo</div><div class="small muted">Fecha demo: ${fLong(today())}</div></div></div>${timeBtns()}</div><div class="card">${select('mc-sim2', 'Simular estado de pago a My Club', Object.entries(MC_ST).map(([k, v]) => [k, v[0]]), mcEstado(), `onchange="A.demoBillSet(this.value)"`)}<div class="hint">En revisión la app se ve en gris con un botón PAGAR amarillo; inhabilitada queda bloqueada con PAGAR en rojo.</div></div>`}
     ${list([li({ ic: 'info', color: 'teal', title: 'Agregar a pantalla de inicio', on: 'A.installHelp()' }), li({ ic: 'chat', color: 'green', title: 'Ayuda y contacto', href: '/legal/contacto' }), li({ ic: 'shield', color: 'blue', title: 'Política de privacidad', href: '/legal/privacidad' }), li({ ic: 'doc', color: 'gray', title: 'Términos de uso', href: '/legal/terminos' }), ...(S.session.real ? [] : [li({ ic: 'refresh', color: 'orange', title: 'Restablecer demo', sub: 'Borra localStorage', on: 'A.resetDemo()' })]), li({ ic: 'logout', color: 'gray', title: 'Cerrar sesión', on: 'A.logout()' }), li({ ic: 'trash', color: 'red', title: 'Eliminar mi cuenta', on: 'A.deleteAsk()' })])}${S.session.real ? '' : '<div class="center tiny muted">My Club · prototipo MVP · datos ficticios</div>'}`;
   }
 });
@@ -3940,7 +3959,7 @@ route('/nueva-clave', { title: 'Nueva clave', noTabs: true, render: () => `<div 
 function realHome() {
   const a = acct(), r = role(), cl = (a.clubId && club(a.clubId)) || club(linkedClubs()[0] && linkedClubs()[0].id);
   const hero = `<div class="card hero"><div class="row">${r === 'directivo' ? clubLogo(club(a.clubId), 48) : avatar(a.name, 48, myPhoto(a))}<div class="sp"><div class="b" style="font-size:18px">${esc(a.name)}</div><div class="small muted">${a.type === 'dirigente' ? `${esc(S.users.directivo.cargo)} · ${esc(club(a.clubId).short)}` : typeLabel(a.type)} · ID ${a.id}</div></div></div></div>`;
-  if (r === 'directivo') return hero + clubStateNote() + `<div class="kpis">${kpi('Deportistas', clubMembers(a.clubId).length)}${kpi('Por resolver', HOME_BADGE.solicitudes())}</div>` + (club(a.clubId).sports.length ? '' : note('Agrega tus deportes y equipos para que los deportistas puedan vincularse.'));
+  if (r === 'directivo') return hero + `<div class="kpis">${kpi('Deportistas', clubMembers(a.clubId).length)}${kpi('Por resolver', HOME_BADGE.solicitudes())}</div>` + (club(a.clubId).sports.length ? '' : note('Agrega tus deportes y equipos para que los deportistas puedan vincularse.'));
   if (r === 'jugador') { const ms = activeMems(a.refId); return hero + (ms.length ? list(ms.map(m => li({ av: clubLogo(club(m.clubId), 42), title: esc(club(m.clubId).short), sub: m.sport, right: memBadge(m), href: '/club/' + m.clubId }))) : '') + minorBlock() + (needsGuardian() ? '' : goBtn('Unirme a un club', '/unirme', 'ok', 'building') + '<div class="mt8"></div>'); }
   if (r === 'apoderado' && needsKid()) return hero + note('Registra a tu hijo o hija, o vincúlate con su ID, para ver sus cuotas, actividades y mensajes.') + goBtn('Registrar a un hijo', '/a/registrar-hijo', 'ok', 'userplus') + '<div class="mt8"></div>' + goBtn('Vincular a un hijo con su ID', '/a/vincular-pupilo', 's2', 'id') + '<div class="mt8"></div>';
   if (r === 'entrenador' && needsClub()) return hero + note(a.clubId ? 'Tu club aún no tiene equipos. Cuando el club cree uno podrás usar todas estas secciones.' : 'Vincúlate a un club para usar todas estas secciones. El club debe aprobar tu solicitud.') + (a.clubId ? '' : goBtn('Vincular al club', '/vincular', 'ok', 'building') + '<div class="mt8"></div>');
@@ -3983,12 +4002,12 @@ real('inviteResend', async id => {
    en platform_admins (migración 20261128120000_master.sql).
    ====================================================================== */
 let _master = null;
-const M_PERMS = [['cuentas', 'Cuentas registradas'], ['finanzas', 'Ingresos y egresos'], ['tarifas', 'Tarifas, formas de pago y país de cada club'], ['descuentos', 'Descuentos a clubes'], ['promociones', 'Promociones'], ['usuarios', 'Usuarios Master']];
+const M_PERMS = [['cuentas', 'Cuentas registradas'], ['finanzas', 'Ingresos y egresos'], ['tarifas', 'Tarifas, link de pago y país de cada cuenta'], ['descuentos', 'Descuentos a clubes'], ['promociones', 'Promociones'], ['usuarios', 'Usuarios Master']];
 const PAISES = [['CL', 'Chile'], ['AR', 'Argentina'], ['BO', 'Bolivia'], ['BR', 'Brasil'], ['CO', 'Colombia'], ['EC', 'Ecuador'], ['PE', 'Perú'], ['PY', 'Paraguay'], ['UY', 'Uruguay'], ['VE', 'Venezuela'], ['MX', 'México'], ['US', 'Estados Unidos'], ['CA', 'Canadá'], ['ES', 'España'], ['PT', 'Portugal'], ['IT', 'Italia'], ['FR', 'Francia'], ['DE', 'Alemania'], ['GB', 'Reino Unido'], ['AU', 'Australia']];
 const M_TIPOS = [['club', 'Clubes', 'building', 'blue'], ['jugador', 'Deportistas', 'user', 'green'], ['apoderado', 'Apoderados', 'users', 'orange'], ['entrenador', 'Entrenadores', 'clipboard', 'purple'], ['dirigente', 'Directivos', 'shield', 'indigo'], ['federacion', 'Federaciones', 'flag', 'teal'], ['proveedor', 'Proveedores', 'store', 'pink']];
-const M_ING = ['Pago de club', 'Otro ingreso'];
+const M_ING = ['Mensualidad de usuario', 'Pago de club', 'Otro ingreso'];
 const M_EGR = ['Servidores y base de datos', 'Dominio y correo', 'Desarrollo', 'Marketing', 'Sueldos y honorarios', 'Comisiones de pago', 'Impuestos', 'Otro egreso'];
-const M_SCOPE = [['todos', 'Todos los clubes'], ['CL', 'Clubes de Chile'], ['intl', 'Clubes fuera de Chile']];
+const M_SCOPE = [['todos', 'Todos los usuarios'], ['CL', 'Usuarios de Chile'], ['intl', 'Usuarios fuera de Chile']];
 const M = () => S.master || {};
 const mOk = p => { const x = M().me; return !!x && (x.owner || x.perms.includes(p)); };
 const mOkClubes = () => ['cuentas', 'finanzas', 'descuentos', 'tarifas'].some(mOk);
@@ -4003,42 +4022,31 @@ const mesesEntre = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(
 const mPerOpts = () => Array.from({ length: 13 }, (_, i) => mesAdd(mesActual(), 1 - i)).map(p => [p, mesNom(p)]);
 const mClub = id => (M().clubs || []).find(c => c.id === id);
 const mCharge = (cid, per) => (M().charges || []).find(x => x.club_id === cid && x.period === per);
-const CL_ST = { activo: ['Activo', 'ok'], revision: ['En revisión', 'yel'], inactivo: ['Inactivo', 'bad'] };
-const clSt = st => badge(...(CL_ST[st] || CL_ST.activo));
+const clSt = st => mcSt(st);
 const mesesImp = n => n ? `${n} ${n === 1 ? 'mes' : 'meses'} sin pagar` : 'Al día';
-const M_MANUAL = [['auto', 'Según pagos (automático)'], ['activo', 'Activo (fijado por ti)'], ['inactivo', 'Inactivo (fijado por ti)']];
+const M_MANUAL = [['auto', 'Según pagos (automático)'], ['habil', 'Hábil (fijado por ti)'], ['inhabilitado', 'Inhabilitado (fijado por ti)']];
 const repPend = () => (M().reports || []).filter(r => r.status === 'pendiente');
 const perTxt = r => r.periods.map(x => mesNom(x.slice(0, 7))).join(', ');
 const mClubNom = id => { const c = mClub(id); return c ? c.short || c.name : 'Club eliminado'; };
+const mAcc = id => (M().accounts || []).find(a => a.id === id);
+const mAccNom = id => { const a = mAcc(id); return a ? a.name : 'Cuenta eliminada'; };
+const mRepNom = r => r.account_id ? mAccNom(r.account_id) : mClubNom(r.club_id);
+const mTipo = t => (M_TIPOS.find(x => x[0] === t) || [t, t, 'user', 'gray']);
+const mTipoNom = t => ({ club: 'Club', jugador: 'Deportista', apoderado: 'Apoderado', entrenador: 'Entrenador', dirigente: 'Directivo', federacion: 'Federación', proveedor: 'Proveedor' })[t] || t;
 const mLogo = c => clubLogo({ logo: c.logo, short: c.short || c.name }, 42);
 const mSin = () => empty('lock', 'Sin acceso', 'Tu usuario Master no tiene esta función activada.', goBtn('Volver al panel', '/master'));
 const mSum = (moves, kind) => ({ CLP: sum(moves.filter(m => m.kind === kind && m.currency === 'CLP'), m => +m.amount), USD: sum(moves.filter(m => m.kind === kind && m.currency === 'USD'), m => +m.amount) });
 const mTot = (rows, f) => ({ CLP: sum(rows.filter(r => r.cur === 'CLP'), f), USD: sum(rows.filter(r => r.cur === 'USD'), f) });
 const mRow = (l, v) => `<div class="row" style="padding:5px 0;gap:10px"><span class="muted" style="flex:1">${l}</span><span style="text-align:right">${v}</span></div>`;
 
-// Cobro de un club en un mes: deportistas hábiles × tarifa (pesos en Chile, dólares fuera), menos la mejor
-// promoción vigente y después los descuentos del club. Usa los hábiles de hoy: no hay historia por mes.
-function mBill(c, per) {
-  const st = M().settings || { price_clp: 1000, price_usd: 1 }, cur = c.country === 'CL' ? 'CLP' : 'USD', unit = +(cur === 'CLP' ? st.price_clp : st.price_usd);
-  const ini = per + '-01', fin = monthEnd(ini), base = c.active * unit;
-  const vigente = x => x.active && x.starts <= fin && (!x.ends || x.ends >= ini);
-  const alcance = x => x.scope === 'todos' || (x.scope === 'CL' ? c.country === 'CL' : c.country !== 'CL');
-  let promo = null, pct = 0;
-  (M().promos || []).filter(x => x.active && alcance(x)).forEach(x => {
-    let v = 0;
-    if (x.kind === 'pct' && vigente(x)) v = +x.value;
-    if (x.kind === 'meses' && c.created >= x.starts && (!x.ends || c.created <= x.ends)) { const n = mesesEntre(c.created.slice(0, 7), per); if (n >= 0 && n < +x.value) v = 100; }
-    if (v > pct) { pct = v; promo = x; }
-  });
-  let total = base * (1 - pct / 100);
-  const descs = (M().discounts || []).filter(d => d.club_id === c.id && vigente(d)).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  descs.forEach(d => { total = d.kind === 'pct' ? total * (1 - d.value / 100) : total - +d.value; });
-  total = Math.max(0, cur === 'CLP' ? Math.round(total) : Math.round(total * 100) / 100);
-  // El cobro guardado en la base manda: los meses cerrados quedan con el monto y la moneda de ese mes.
-  const ch = mCharge(c.id, per), cur2 = ch ? ch.currency : cur, tot = ch ? +ch.amount : total;
-  const pagado = ch ? +ch.paid : sum((M().moves || []).filter(m => m.kind === 'ingreso' && m.club_id === c.id && m.period === per && m.currency === cur), m => +m.amount);
-  return { cur: cur2, unit, base, promo, pct, descs, total: tot, pagado, debe: Math.max(0, Math.round((tot - pagado) * 100) / 100), saved: !!ch, players: ch ? ch.players : c.active };
+// Cobro de una cuenta en un mes: lo calcula la base (tarifa por país, promoción, descuento del club o exención del deportista).
+function mBill(aid, per) {
+  const ch = (M().charges || []).find(x => x.account_id === aid && x.period === per), a = mAcc(aid) || {};
+  const cur = ch ? ch.currency : a.country === 'CL' ? 'CLP' : 'USD', tot = ch ? +ch.amount : 0, pagado = ch ? +ch.paid : 0;
+  return { cur, total: tot, pagado, debe: Math.max(0, Math.round((tot - pagado) * 100) / 100), exempt: ch ? ch.exempt : !!a.exempt, saved: !!ch };
 }
+const mAccRows = per => (M().accounts || []).map(a => ({ a, ...mBill(a.id, per) }));
+const mAccLi = (a, extra) => { const t = mTipo(a.type); return li({ ic: t[2], color: a.state === 'inhabilitado' ? 'red' : a.state === 'revision' ? 'yellow' : t[3], title: esc(a.name), sub: `${clSt(a.state)} ${mTipoNom(a.type)} · ${esc(a.code || '')}${a.payer ? ' · Lo paga ' + esc(mAccNom(a.payer)) : a.exempt ? ' · Exento' : ' · ' + mesesImp(a.owed)}${a.users > 1 ? ` · ${a.users} usuarios` : ''}${extra || ''}`, on: `A.mAccSheet('${a.id}')` }); };
 
 async function enterMaster() {
   const d = await SB.rpc('master_data'), ui = S.session && S.session.master ? S.ui : null;
@@ -4064,15 +4072,15 @@ A.mDelOk = (kind, id) => mDo(() => SB.rpc('master_delete', { p_kind: kind, p_id:
 // --- Inicio ---
 route('/master', {
   title: 'Panel Master', tab: 'minicio', root: true, roles: ['master'], render: () => {
-    const d = M(), x = d.me, per = mesActual(), rows = (d.clubs || []).map(c => mBill(c, per)), k = [];
+    const d = M(), x = d.me, per = mesActual(), rows = mAccRows(per), k = [];
     if (d.counts) k.push(kpi('Cuentas', thou(sum(Object.values(d.counts.types), t => t.total))), kpi('Deportistas hábiles', thou(d.counts.active), 'atext'));
     if (d.clubs) k.push(kpi('Clubes', thou(d.clubs.length)));
     if (mOk('finanzas')) k.push(kpi('Cobro de ' + MESES[+per.slice(5) - 1], moneyBoth(mTot(rows, r => r.total)), 'atext'));
     const t = [['Cuentas', 'users', 'blue', '/master/cuentas', mOk('cuentas')], ['Ingresos y egresos', 'bank', 'green', '/master/finanzas', mOk('finanzas')], ['Clubes y descuentos', 'building', 'orange', '/master/clubes', mOkClubes()], ['Promociones', 'tag', 'pink', '/master/promos', mOk('promociones')], ['Tarifas', 'money', 'teal', '/master/tarifas', mOk('tarifas')], ['Formas de pago', 'card', 'blue', '/master/metodos', mOk('tarifas')], ['Usuarios Master', 'shield', 'indigo', '/master/usuarios', mOk('usuarios')]].filter(y => y[4]);
-    const pend = repPend(), inac = (d.clubs || []).filter(c => c.state !== 'activo');
+    const pend = repPend(), inac = (d.accounts || []).filter(a => a.state !== 'habil');
     return note(`<b>${esc(x.name || x.email)}</b> · ${x.owner ? 'Dueño de My Club, con todos los accesos' : 'Usuario Master'}`, '', 'shield') +
-      (pend.length ? list([li({ ic: 'money', color: 'orange', title: `${pend.length} ${pend.length === 1 ? 'pago informado' : 'pagos informados'} por confirmar`, sub: 'Los clubes avisaron que pagaron su mensualidad', href: '/master/finanzas' })]) : '') +
-      (inac.length && mOkClubes() ? list([li({ ic: 'alert', color: 'red', title: inac.length === 1 ? `${esc(inac[0].short || inac[0].name)} está ${inac[0].state === 'inactivo' ? 'inactivo' : 'en revisión'}` : `${inac.length} clubes en revisión o inactivos`, sub: inac.slice(0, 3).map(c => esc(c.short || c.name)).join(', ') + (inac.length > 3 ? '…' : ''), href: '/master/clubes' })]) : '') +
+      (pend.length ? list([li({ ic: 'money', color: 'orange', title: `${pend.length} ${pend.length === 1 ? 'pago informado' : 'pagos informados'} por confirmar`, sub: 'Los usuarios avisaron que pagaron su mensualidad', href: '/master/finanzas' })]) : '') +
+      (inac.length && mOk('cuentas') ? list([li({ ic: 'alert', color: 'red', title: inac.length === 1 ? `${esc(inac[0].name)} está ${inac[0].state === 'inhabilitado' ? 'inhabilitado' : 'en revisión'}` : `${inac.length} cuentas en revisión o inhabilitadas`, sub: inac.slice(0, 3).map(a => esc(a.name)).join(', ') + (inac.length > 3 ? '…' : ''), href: '/master/cuentas' })]) : '') +
       (k.length ? `<div class="kpis">${k.join('')}</div>` : '') +
       sec('Accesos') + `<div class="card"><div class="grid">${t.map(([l, ic, co, href]) => `<button class="tile" onclick="go('${href}')"><span class="ti c-${co}">${icon(ic, 27)}</span><span class="tl">${l}</span></button>`).join('')}</div></div>` +
       (x.account ? btn('Ir a mi cuenta de My Club', 'A.mCuenta()', 's2', 'user') : '');
@@ -4087,28 +4095,49 @@ route('/master/cuentas', {
     return `<div class="kpis">${kpi('Cuentas', thou(tot))}${kpi('Nuevas este mes', thou(mes), 'atext')}${kpi('Deportistas inscritos', thou(c.players))}${kpi('Hábiles en clubes', thou(c.active), 'atext')}</div>` +
       sec('Por tipo de cuenta') + list(M_TIPOS.map(([k, l, ic, co]) => { const x = ty[k] || { total: 0, mes: 0 }; return li({ ic, color: co, title: l, sub: x.mes ? `+${thou(x.mes)} este mes` : 'Sin nuevas este mes', right: `<b style="font-size:18px">${thou(x.total)}</b>` }); })) +
       (tot ? `<div class="card"><h3 class="mb12">Distribución</h3>${donut(M_TIPOS.map(([k, l]) => ({ label: l, value: (ty[k] || {}).total || 0 })).filter(x => x.value), thou(tot))}</div>` : '') +
+      mEstados() +
       note(`Deportistas inscritos incluye a quienes inscribió un club o un apoderado y aún no tienen cuenta propia (${thou(c.players_mes)} este mes). Invitaciones por correo sin activar: <b>${thou(c.pending_invites)}</b>.`);
   }
 });
+// Estado de pago de cada cuenta: cuántas están hábiles, en revisión, inhabilitadas o exentas, y buscador de cuentas.
+function mEstados() {
+  const as = M().accounts || [], n = st => as.filter(a => a.state === st).length, q = (S.ui.mAq || '').toLowerCase().trim();
+  const malos = as.filter(a => a.state !== 'habil').sort((a, b) => b.owed - a.owed);
+  const hall = q ? as.filter(a => (a.name + ' ' + (a.email || '') + ' ' + (a.code || '')).toLowerCase().includes(q)).slice(0, 50) : [];
+  return sec('Estado de pago a My Club') + `<div class="kpis">${kpi('Hábiles', thou(n('habil')), 'atext')}${kpi('En revisión', thou(n('revision')))}${kpi('Inhabilitadas', thou(n('inhabilitado')), 'dtext')}${kpi('Exentas', thou(as.filter(a => a.exempt).length))}</div>` +
+    `<div class="field"><input class="input" id="m-aq" placeholder="Buscar cuenta por nombre, email o ID" autocomplete="off" value="${esc(S.ui.mAq || '')}" onchange="A.ui('mAq',this.value)"></div>` +
+    (q ? (hall.length ? list(hall.map(a => mAccLi(a))) : `<p class="muted small center">Sin resultados.</p>`) : malos.length ? sec('En revisión o inhabilitadas') + list(malos.slice(0, 50).map(a => mAccLi(a))) : `<p class="muted small center">Todas las cuentas están hábiles.</p>`);
+}
+A.mAccSheet = id => {
+  const a = mAcc(id); if (!a) return;
+  const ch = (M().charges || []).filter(x => x.account_id === id).slice(0, 6), per = mesActual();
+  sheet(esc(a.name), `<p class="center muted small" style="margin:-8px 0 12px">${mTipoNom(a.type)} · ${esc(a.code || '')}${a.email ? ' · ' + esc(a.email) : ''} · desde el ${fDateY(a.created)}</p>` +
+    `<div class="card"><div class="row gap8"><b style="flex:1">Estado</b>${clSt(a.state)}</div>${a.payer ? `<div class="small mt8">Su mensualidad la paga ${esc(mAccNom(a.payer))} (directivo del club): tiene el estado de esa cuenta.</div>` : a.users > 1 ? `<div class="small mt8">Paga ${a.users} usuarios: su cuenta y ${a.users - 1} ${a.users === 2 ? 'directivo' : 'directivos'}.</div>` : ''}<div class="small muted mt8">${a.exempt ? 'Exento: sus clubes no cobran mensualidad.' : mesesImp(a.owed)} · ${a.manual === 'auto' ? 'sigue sus pagos: 2 meses vencidos lo dejan en revisión y 3, inhabilitado' : 'fijado a mano: no cambia con los pagos'}</div>${M().me.owner ? select('m-state', 'Cambiar estado', M_MANUAL, a.manual, `onchange="A.mState('${a.id}',this.value)"`) : `<div class="hint mt8">Solo el dueño de My Club cambia el estado de una cuenta.</div>`}</div>` +
+    (mOk('tarifas') ? select('m-acountry', 'País (define si paga en pesos o en dólares)', PAISES, a.country, `onchange="A.mAccCountry('${a.id}',this.value)"`) : '') +
+    (ch.length ? sec('Mensualidades') + list(ch.map(x => { const deb = Math.max(0, x.amount - x.paid); return li({ ic: 'calendar', color: deb ? 'red' : 'green', title: mesNom(x.period) + (x.users > 1 ? ` · ${x.users} usuarios` : ''), sub: x.exempt ? 'Exento' : deb ? 'Debe ' + money(deb, x.currency) : +x.amount ? 'Pagada' : 'Sin cobro', right: `<b style="flex-shrink:0">${money(x.amount, x.currency)}</b>`, ...(mOk('finanzas') && deb ? { on: `A.mPaySheet('${a.id}','${x.period}')` } : {}) }); })) : '') +
+    (mOk('finanzas') ? `<div class="mt8">${btn('Registrar pago', `A.mPaySheet('${a.id}','${per}')`, 'ok', 'money')}</div>` : ''));
+};
+A.mAccCountry = (id, country) => mDo(() => mSave('pais', { account: id, country }), 'País actualizado');
 
 // --- Ingresos y egresos ---
 route('/master/finanzas', {
   title: 'Ingresos y egresos', tab: 'mfinanzas', roles: ['master'], render: () => {
     if (!mOk('finanzas')) return mSin();
-    const d = M(), per = S.ui.mPer || mesActual(), rows = (d.clubs || []).map(c => ({ c, ...mBill(c, per) })), mv = (d.moves || []).filter(m => m.date.slice(0, 7) === per);
+    const d = M(), per = S.ui.mPer || mesActual(), rows = mAccRows(per), mv = (d.moves || []).filter(m => m.date.slice(0, 7) === per);
     const ing = mSum(mv, 'ingreso'), egr = mSum(mv, 'egreso'), res = { CLP: ing.CLP - egr.CLP, USD: ing.USD - egr.USD };
     const serie = Array.from({ length: 6 }, (_, i) => mesAdd(per, i - 5)).map(p => { const m = (d.moves || []).filter(x => x.date.slice(0, 7) === p); return { label: MESES_C[+p.slice(5) - 1], a: mSum(m, 'ingreso').CLP, b: mSum(m, 'egreso').CLP }; });
     const color = v => `color:var(--${v >= 0 ? 'atext' : 'dtext'})`;
     const pend = repPend();
-    return (pend.length ? sec('Pagos informados por confirmar') + list(pend.map(r => li({ ic: 'money', color: 'orange', title: `${esc(mClubNom(r.club_id))} · ${money(r.amount, r.currency)}`, sub: `${perTxt(r)}${r.method ? ' · ' + esc(r.method) : ''}${r.reference ? ' · ref. ' + esc(r.reference) : ''} · ${fDateY(r.date)}`, on: `A.mRepSheet('${r.id}')` }))) : '') +
+    return (pend.length ? sec('Pagos informados por confirmar') + list(pend.map(r => li({ ic: 'money', color: 'orange', title: `${esc(mRepNom(r))} · ${money(r.amount, r.currency)}`, sub: `${perTxt(r)}${r.method ? ' · ' + esc(r.method) : ''}${r.reference ? ' · ref. ' + esc(r.reference) : ''} · ${fDateY(r.date)}`, on: `A.mRepSheet('${r.id}')` }))) : '') +
       select('m-per', 'Mes', mPerOpts(), per, `onchange="A.ui('mPer',this.value)"`) +
-      `<div class="kpis">${kpi('Cobro a clubes', moneyBoth(mTot(rows, r => r.total)))}${kpi('Por cobrar', moneyBoth(mTot(rows, r => r.debe)), 'dtext')}${kpi('Ingresos', moneyBoth(ing), 'atext')}${kpi('Egresos', moneyBoth(egr))}</div>` +
+      `<div class="kpis">${kpi('Cobro a usuarios', moneyBoth(mTot(rows, r => r.total)))}${kpi('Por cobrar', moneyBoth(mTot(rows, r => r.debe)), 'dtext')}${kpi('Ingresos', moneyBoth(ing), 'atext')}${kpi('Egresos', moneyBoth(egr))}</div>` +
       `<div class="card">${mRow('<b style="color:var(--text)">Resultado del mes</b>', `<b style="font-size:18px;${color(res.CLP)}">${money(res.CLP, 'CLP')}</b>`)}${res.USD || ing.USD || egr.USD ? mRow('En dólares', `<b style="${color(res.USD)}">${money(res.USD, 'USD')}</b>`) : ''}</div>` +
       `<div class="card"><h3 class="mb12">Ingresos y egresos en pesos (6 meses)</h3>${barsChart(serie, 'Ingresos', 'Egresos')}</div>` +
       `<div class="row gap8 mb12">${btn('Ingreso', "A.mMoveSheet('ingreso')", 'ok', 'plus')}${btn('Egreso', "A.mMoveSheet('egreso')", 's2', 'plus')}</div>` +
-      sec('Cobro a clubes · ' + mesNom(per)) + (rows.length ? list(rows.map(r => li({ av: mLogo(r.c), title: esc(r.c.short || r.c.name), sub: `${r.players} hábiles${r.saved ? '' : ' × ' + money(r.unit, r.cur)}${r.promo ? ' · ' + esc(r.promo.name) : ''}${r.descs.length ? ' · con descuento' : ''}`, right: `<div style="text-align:right;flex-shrink:0"><b>${money(r.total, r.cur)}</b><div style="font-size:12px;font-weight:600;color:var(--${r.debe ? 'dtext' : 'atext'})">${r.total === 0 ? 'Sin cobro' : r.debe ? 'Debe ' + money(r.debe, r.cur) : 'Pagado'}</div></div>`, on: `A.mPaySheet('${r.c.id}','${per}')` }))) : empty('building', 'Sin clubes', 'Cuando se registren clubes aparecerán aquí.')) +
-      sec('Movimientos · ' + mesNom(per)) + (mv.length ? list(mv.map(m => li({ ic: m.kind === 'ingreso' ? 'money' : 'receipt', color: m.kind === 'ingreso' ? 'green' : 'red', title: esc(m.category) + (m.club_id ? ' · ' + esc(mClubNom(m.club_id)) : ''), sub: fDateY(m.date) + (m.period ? ' · paga ' + mesNom(m.period) : '') + (m.description ? ' · ' + esc(m.description) : ''), right: `<b style="flex-shrink:0;${m.kind === 'ingreso' ? 'color:var(--atext)' : ''}">${m.kind === 'egreso' ? '−' : ''}${money(m.amount, m.currency)}</b>`, on: `A.mMoveSheet('${m.kind}','${m.id}')` }))) : `<p class="muted small center">Sin movimientos en ${mesNom(per)}.</p>`) +
-      note('El cobro usa los deportistas hábiles de hoy en cada club. Los pagos de los clubes y los gastos de My Club se registran aquí a mano hasta conectar un medio de pago.');
+      sec('Cobro a usuarios · ' + mesNom(per)) + (rows.length ? list(M_TIPOS.map(([k, l, ic, co]) => { const rs = rows.filter(r => r.a.type === k); if (!rs.length) return ''; const ex = rs.filter(r => r.exempt).length, deb = rs.filter(r => r.debe > 0).length; return li({ ic, color: co, title: `${l} · ${thou(rs.length)}`, sub: `${deb ? thou(deb) + ' por pagar' : 'Todos pagados'}${ex ? ' · ' + thou(ex) + ' exentos' : ''}`, right: `<div style="text-align:right;flex-shrink:0;font-size:13px">${moneyBoth(mTot(rs, r => r.total))}</div>` }); }).filter(Boolean)) : empty('users', 'Sin cuentas', 'Cuando se registren usuarios aparecerán aquí.')) +
+      (rows.some(r => r.debe > 0) ? sec('Por cobrar · ' + mesNom(per)) + list(rows.filter(r => r.debe > 0).slice(0, 30).map(r => li({ ic: mTipo(r.a.type)[2], color: mTipo(r.a.type)[3], title: esc(r.a.name), sub: `${mTipoNom(r.a.type)} · ${clSt(r.a.state)}`, right: `<b style="flex-shrink:0;color:var(--dtext)">${money(r.debe, r.cur)}</b>`, on: `A.mPaySheet('${r.a.id}','${per}')` }))) : '') +
+      sec('Movimientos · ' + mesNom(per)) + (mv.length ? list(mv.map(m => li({ ic: m.kind === 'ingreso' ? 'money' : 'receipt', color: m.kind === 'ingreso' ? 'green' : 'red', title: esc(m.category) + (m.account_id ? ' · ' + esc(mAccNom(m.account_id)) : m.club_id ? ' · ' + esc(mClubNom(m.club_id)) : ''), sub: fDateY(m.date) + (m.period ? ' · paga ' + mesNom(m.period) : '') + (m.description ? ' · ' + esc(m.description) : ''), right: `<b style="flex-shrink:0;${m.kind === 'ingreso' ? 'color:var(--atext)' : ''}">${m.kind === 'egreso' ? '−' : ''}${money(m.amount, m.currency)}</b>`, on: `A.mMoveSheet('${m.kind}','${m.id}')` }))) : `<p class="muted small center">Sin movimientos en ${mesNom(per)}.</p>`) +
+      note('Cada cuenta paga su mensualidad (pesos en Chile, dólares fuera); el club paga además por cada directivo. Los pagos con Mercado Pago y los pagos informados que confirmas quedan aquí solos; los demás se registran a mano.');
   }
 });
 A.mMoveSheet = (kind, id) => {
@@ -4122,22 +4151,22 @@ A.mMoveSheet = (kind, id) => {
     `<div class="err" id="m-err"></div>${btn('Guardar', `A.mMoveSave('${k}','${m ? m.id : ''}')`, 'ok', 'check')}${m ? `<div class="mt8">${btn('Eliminar', `A.mDel('movimiento','${m.id}')`, 'ghost', 'trash')}</div>` : ''}`);
 };
 A.mMoveSave = (kind, id) => mDo(() => mSave('movimiento', { id: id || null, kind, date: val('m-date'), amount: val('m-amount'), currency: val('m-cur'), category: val('m-cat'), club_id: val('m-club') || null, period: val('m-period') || null, description: val('m-desc') }), 'Movimiento guardado');
-A.mPaySheet = (cid, per) => {
-  const c = mClub(cid), b = mBill(c, per);
-  sheet('Pago de ' + esc(c.short || c.name), `<div class="card small">${mRow('Mes', mesNom(per))}${mRow('Cobro', money(b.total, b.cur))}${mRow('Pagado', money(b.pagado, b.cur))}${mRow('<b style="color:var(--text)">Saldo</b>', `<b>${money(b.debe, b.cur)}</b>`)}</div>` +
+A.mPaySheet = (aid, per) => {
+  const a = mAcc(aid), b = mBill(aid, per); if (!a) return;
+  sheet('Pago de ' + esc(a.name), `<div class="card small">${mRow('Mes', mesNom(per))}${mRow('Cobro', money(b.total, b.cur))}${mRow('Pagado', money(b.pagado, b.cur))}${mRow('<b style="color:var(--text)">Saldo</b>', `<b>${money(b.debe, b.cur)}</b>`)}</div>` +
     inp('m-date', 'Fecha de pago', `type="date" value="${iso(new Date())}"`) + inp('m-amount', `Monto recibido (${b.cur})`, `type="number" inputmode="decimal" min="0" step="0.01" value="${b.debe || ''}"`) +
-    `<div class="err" id="m-err"></div>${btn('Registrar pago', `A.mPaySave('${cid}','${per}','${b.cur}')`, 'ok', 'check')}${mOkClubes() ? `<div class="mt8">${goBtn('Ver club y descuentos', '/master/club/' + cid, 'ghost')}</div>` : ''}`);
+    `<div class="err" id="m-err"></div>${btn('Registrar pago', `A.mPaySave('${aid}','${per}','${b.cur}')`, 'ok', 'check')}`);
 };
-A.mPaySave = (cid, per, cur) => mDo(() => mSave('movimiento', { kind: 'ingreso', date: val('m-date'), amount: val('m-amount'), currency: cur, category: 'Pago de club', club_id: cid, period: per }), 'Pago registrado');
+A.mPaySave = (aid, per, cur) => mDo(() => mSave('movimiento', { kind: 'ingreso', date: val('m-date'), amount: val('m-amount'), currency: cur, category: 'Mensualidad de usuario', account_id: aid, period: per }), 'Pago registrado');
 
 // --- Clubes, país y descuentos ---
 route('/master/clubes', {
   title: 'Clubes', tab: 'mclubes', roles: ['master'], render: () => {
     if (!mOkClubes()) return mSin();
-    const per = mesActual(), cs = M().clubs || [];
+    const cs = M().clubs || [];
     return (cs.length > 6 ? `<div class="field"><input class="input" id="m-q" placeholder="Buscar por nombre o ID" autocomplete="off" oninput="A.mQ(this.value)"></div>` : '') +
-      (cs.length ? list(cs.map(c => { const b = mBill(c, per); return `<div data-q="${esc((c.name + ' ' + c.short + ' ' + c.code).toLowerCase())}">${li({ av: mLogo(c), title: esc(c.short || c.name), sub: `${clSt(c.state)} ${esc(paisNom(c.country))} · ${c.active} hábiles · ${mesesImp(c.owed)}${b.descs.length ? ' · con descuento' : ''}`, right: `<b style="flex-shrink:0">${money(b.total, b.cur)}</b>`, href: '/master/club/' + c.id })}</div>`; })) : empty('building', 'Sin clubes', 'Cuando se registren clubes aparecerán aquí.')) +
-      note(`Monto del mes de ${MESES[+per.slice(5) - 1]} con promociones y descuentos aplicados.`);
+      (cs.length ? list(cs.map(c => `<div data-q="${esc((c.name + ' ' + c.short + ' ' + c.code).toLowerCase())}">${li({ av: mLogo(c), title: esc(c.short || c.name), sub: `${clSt(c.state)} ${esc(paisNom(c.country))} · ${c.active} hábiles · ${mesesImp(c.owed)}${(M().discounts || []).some(d => d.club_id === c.id && d.active) ? ' · con descuento' : ''}`, right: c.fee ? badge('Cobra mensualidad', 'info') : badge('Sin mensualidad', 'mute'), href: '/master/club/' + c.id })}</div>`)) : empty('building', 'Sin clubes', 'Cuando se registren clubes aparecerán aquí.')) +
+      note('El estado del club es el de su cuenta. Si un club no cobra mensualidad, sus deportistas quedan exentos de pagar My Club.');
   }
 });
 A.mQ = v => { const q = v.toLowerCase().trim(); $$('[data-q]').forEach(e => { e.style.display = !q || e.dataset.q.includes(q) ? '' : 'none'; }); };
@@ -4145,21 +4174,22 @@ route('/master/club/:id', {
   title: p => { const c = mClub(p.id); return c ? c.short || c.name : 'Club'; }, tab: 'mclubes', roles: ['master'], render: p => {
     if (!mOkClubes()) return mSin();
     const c = mClub(p.id); if (!c) return empty('building', 'Club no encontrado', 'Puede que se haya eliminado.', goBtn('Volver', '/master/clubes'));
-    const per = mesActual(), b = mBill(c, per), ds = (M().discounts || []).filter(d => d.club_id === c.id), pays = (M().moves || []).filter(m => m.club_id === c.id);
+    const per = mesActual(), b = mBill(c.owner, per), ds = (M().discounts || []).filter(d => d.club_id === c.id), pays = (M().moves || []).filter(m => m.club_id === c.id || (m.account_id && m.account_id === c.owner)), chs = (M().charges || []).filter(x => x.account_id === c.owner);
     return `<div class="card"><div class="row gap8">${mLogo(c)}<div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="small muted">ID ${esc(c.code)} · ${esc(paisNom(c.country))}${c.city ? ' · ' + esc(c.city) : ''}</div><div class="small muted">Desde el ${fDateY(c.created)}${c.email ? ' · ' + esc(c.email) : ''}</div></div></div></div>` +
-      `<div class="card"><div class="row gap8"><b style="flex:1">Estado del club</b>${clSt(c.state)}</div><div class="small muted mt8">${mesesImp(c.owed)} · ${c.manual === 'auto' ? 'sigue sus pagos: 3 meses impagos lo dejan en revisión y 5, inactivo' : 'fijado a mano: no cambia con los pagos'}</div>${M().me.owner ? select('m-state', 'Cambiar estado', M_MANUAL, c.manual, `onchange="A.mState('${c.id}',this.value)"`) : `<div class="hint mt8">Solo el dueño de My Club cambia el estado de un club.</div>`}</div>` +
+      `<div class="card"><div class="row gap8"><b style="flex:1">Estado del club</b>${clSt(c.state)}</div><div class="small muted mt8">${mesesImp(c.owed)} · ${(mAcc(c.owner) || {}).manual === 'auto' ? 'sigue sus pagos: 2 meses vencidos lo dejan en revisión y 3, inhabilitado' : 'fijado a mano: no cambia con los pagos'}</div>${M().me.owner ? select('m-state', 'Cambiar estado', M_MANUAL, (mAcc(c.owner) || {}).manual || 'auto', `onchange="A.mState('${c.id}',this.value)"`) : `<div class="hint mt8">Solo el dueño de My Club cambia el estado de un club.</div>`}</div>` +
       `<div class="kpis">${kpi('Deportistas hábiles', thou(c.active), 'atext')}${kpi('Activos y suspendidos', thou(c.players))}</div>` +
-      sec('Cobro de ' + mesNom(per)) + `<div class="card small">${mRow('Tarifa', `${c.active} × ${money(b.unit, b.cur)} = ${money(b.base, b.cur)}`)}${b.promo ? mRow('Promoción', `${esc(b.promo.name)} (−${b.pct}%)`) : ''}${b.descs.map(d => mRow('Descuento', d.kind === 'pct' ? `−${+d.value}%` : `−${money(d.value, b.cur)}`)).join('')}${mRow('<b style="color:var(--text)">Total del mes</b>', `<b>${money(b.total, b.cur)}</b>`)}${mOk('finanzas') ? mRow('Pagado', money(b.pagado, b.cur)) : ''}</div>` +
+      note(c.fee ? 'El club cobra mensualidad: sus deportistas con cuenta pagan My Club.' : 'El club no cobra mensualidad: sus deportistas con cuenta quedan exentos de pagar My Club.', c.fee ? '' : 'ok') +
+      sec('Mensualidad de la cuenta del club · ' + mesNom(per)) + `<div class="card small">${mRow('Total del mes', `<b>${money(b.total, b.cur)}</b>`)}${mOk('finanzas') ? mRow('Pagado', money(b.pagado, b.cur)) : ''}<div class="hint mt8">Tarifa por cada usuario del club (su cuenta y cada directivo activo), con promociones y los descuentos de este club.</div></div>` +
       (mOk('tarifas') ? select('m-country', 'País del club (define si paga en pesos o en dólares)', PAISES, c.country, `onchange="A.mCountry('${c.id}',this.value)"`) : '') +
       ((mOk('descuentos') || ds.length) ? sec('Descuentos', mOk('descuentos') ? `<button class="lnk" onclick="A.mDiscSheet('${c.id}')">Agregar</button>` : '') + (ds.length ? list(ds.map(d => li({ ic: 'tag', color: d.active ? 'orange' : 'gray', title: d.kind === 'pct' ? `${+d.value}% de descuento` : `${money(d.value, b.cur)} menos al mes`, sub: `Desde ${fDateY(d.starts)}${d.ends ? ' hasta ' + fDateY(d.ends) : ', sin término'}${d.note ? ' · ' + esc(d.note) : ''}${d.active ? '' : ' · Inactivo'}`, on: mOk('descuentos') ? `A.mDiscSheet('${c.id}','${d.id}')` : '' }))) : `<p class="muted small center">Sin descuentos.</p>`) : '') +
-      sec('Mensualidades a My Club') + ((M().charges || []).some(x => x.club_id === c.id) ? list((M().charges || []).filter(x => x.club_id === c.id).slice(0, 12).map(x => { const deb = Math.max(0, x.amount - x.paid), venc = monthEnd(x.period + '-01') < iso(new Date()); return li({ ic: 'calendar', color: deb ? venc ? 'red' : 'yellow' : 'green', title: mesNom(x.period), sub: `${x.players} hábiles · ${deb ? (venc ? 'Vencida, debe ' : 'Pendiente, debe ') + money(deb, x.currency) : +x.amount ? 'Pagada' : 'Sin cobro'}`, right: `<b style="flex-shrink:0">${money(x.amount, x.currency)}</b>`, ...(mOk('finanzas') && deb ? { on: `A.mPaySheet('${c.id}','${x.period}')` } : {}) }); })) : `<p class="muted small center">Aún no tiene mensualidades.</p>`) +
-      (mOk('finanzas') ? sec('Pagos registrados', `<button class="lnk" onclick="A.mPaySheet('${c.id}','${per}')">Registrar</button>`) + (pays.length ? list(pays.map(m => li({ ic: 'money', color: 'green', title: money(m.amount, m.currency), sub: fDateY(m.date) + (m.period ? ' · paga ' + mesNom(m.period) : ''), on: `A.mMoveSheet('ingreso','${m.id}')` }))) : `<p class="muted small center">Sin pagos registrados.</p>`) : '');
+      sec('Mensualidades a My Club') + (chs.length ? list(chs.slice(0, 12).map(x => { const deb = Math.max(0, x.amount - x.paid), venc = monthEnd(x.period + '-01') < iso(new Date()); return li({ ic: 'calendar', color: deb ? venc ? 'red' : 'yellow' : 'green', title: mesNom(x.period), sub: deb ? (venc ? 'Vencida, debe ' : 'Pendiente, debe ') + money(deb, x.currency) : +x.amount ? 'Pagada' : 'Sin cobro', right: `<b style="flex-shrink:0">${money(x.amount, x.currency)}</b>`, ...(mOk('finanzas') && deb ? { on: `A.mPaySheet('${c.owner}','${x.period}')` } : {}) }); })) : `<p class="muted small center">Aún no tiene mensualidades.</p>`) +
+      (mOk('finanzas') ? sec('Pagos registrados', `<button class="lnk" onclick="A.mPaySheet('${c.owner}','${per}')">Registrar</button>`) + (pays.length ? list(pays.map(m => li({ ic: 'money', color: 'green', title: money(m.amount, m.currency), sub: fDateY(m.date) + (m.period ? ' · paga ' + mesNom(m.period) : ''), on: `A.mMoveSheet('ingreso','${m.id}')` }))) : `<p class="muted small center">Sin pagos registrados.</p>`) : '');
   }
 });
 A.mCountry = (id, country) => mDo(() => mSave('pais', { id, country }), 'País actualizado');
 A.mDiscSheet = (cid, id) => {
   const d = id ? (M().discounts || []).find(x => x.id === id) : null, c = mClub(cid);
-  sheet(d ? 'Editar descuento' : 'Nuevo descuento', `<p class="center muted small" style="margin:-8px 0 12px">${esc(c.short || c.name)} · paga en ${c.country === 'CL' ? 'pesos' : 'dólares'}</p>` +
+  sheet(d ? 'Editar descuento' : 'Nuevo descuento', `<p class="center muted small" style="margin:-8px 0 12px">${esc(c.short || c.name)} · paga en ${c.country === 'CL' ? 'pesos' : 'dólares'} · se aplica a la mensualidad de la cuenta del club</p>` +
     select('m-dkind', 'Tipo', [['pct', 'Porcentaje'], ['monto', 'Monto fijo al mes']], d ? d.kind : 'pct') +
     inp('m-dval', 'Valor', `type="number" inputmode="decimal" min="0" step="0.01" value="${d ? +d.value : ''}"`, 'Porcentaje de 1 a 100, o monto en la moneda del club.') +
     inp('m-dini', 'Desde', `type="date" value="${d ? d.starts : mesActual() + '-01'}"`) + inp('m-dfin', 'Hasta (opcional)', `type="date" value="${d && d.ends ? d.ends : ''}"`, 'Vacío: sin fecha de término.') +
@@ -4176,14 +4206,14 @@ route('/master/promos', {
     if (!mOk('promociones')) return mSin();
     const ps = M().promos || [], hoy = iso(new Date());
     return btn('Nueva promoción', 'A.mPromoSheet()', 'ok', 'plus') + '<div class="mt12"></div>' +
-      (ps.length ? list(ps.map(x => { const vig = x.active && x.starts <= hoy && (!x.ends || x.ends >= hoy); return li({ ic: 'tag', color: vig ? 'pink' : 'gray', title: esc(x.name), sub: `${promoTxt(x)} · ${fDateY(x.starts)}${x.ends ? ' a ' + fDateY(x.ends) : ', sin término'}${x.active ? vig ? '' : ' · Fuera de fecha' : ' · Inactiva'}`, on: `A.mPromoSheet('${x.id}')` }); })) : empty('tag', 'Sin promociones', 'Crea una promoción para dar meses gratis o un porcentaje de descuento a un grupo de clubes.')) +
-      note('A cada club se le aplica la mejor promoción vigente y después sus descuentos propios. "Meses gratis" vale para los clubes que se registran dentro de las fechas de la promoción.');
+      (ps.length ? list(ps.map(x => { const vig = x.active && x.starts <= hoy && (!x.ends || x.ends >= hoy); return li({ ic: 'tag', color: vig ? 'pink' : 'gray', title: esc(x.name), sub: `${promoTxt(x)} · ${fDateY(x.starts)}${x.ends ? ' a ' + fDateY(x.ends) : ', sin término'}${x.active ? vig ? '' : ' · Fuera de fecha' : ' · Inactiva'}`, on: `A.mPromoSheet('${x.id}')` }); })) : empty('tag', 'Sin promociones', 'Crea una promoción para dar meses gratis o un porcentaje de descuento a un grupo de usuarios.')) +
+      note('A cada usuario se le aplica la mejor promoción vigente; a las cuentas de club, después, los descuentos del club. "Meses gratis" vale para las cuentas creadas dentro de las fechas de la promoción.');
   }
 });
 A.mPromoSheet = id => {
   const x = id ? (M().promos || []).find(p => p.id === id) : null;
   sheet(x ? 'Editar promoción' : 'Nueva promoción', inp('m-pname', 'Nombre', `maxlength="120" value="${esc(x ? x.name : '')}" placeholder="Ej.: Lanzamiento 2027"`) +
-    select('m-pkind', 'Tipo', [['pct', 'Porcentaje de descuento'], ['meses', 'Meses gratis para clubes nuevos']], x ? x.kind : 'pct') +
+    select('m-pkind', 'Tipo', [['pct', 'Porcentaje de descuento'], ['meses', 'Meses gratis para cuentas nuevas']], x ? x.kind : 'pct') +
     inp('m-pval', 'Valor', `type="number" inputmode="decimal" min="0" step="1" value="${x ? +x.value : ''}"`, 'Porcentaje de 1 a 100, o cantidad de meses (1 a 24).') +
     select('m-pscope', 'Para', M_SCOPE, x ? x.scope : 'todos') +
     inp('m-pini', 'Desde', `type="date" value="${x ? x.starts : iso(new Date())}"`) + inp('m-pfin', 'Hasta (opcional)', `type="date" value="${x && x.ends ? x.ends : ''}"`) +
@@ -4197,8 +4227,8 @@ route('/master/tarifas', {
   title: 'Tarifas', tab: 'mmas', roles: ['master'], render: () => {
     if (!mOk('tarifas')) return mSin();
     const st = M().settings;
-    return `<div class="card">${inp('m-clp', 'Clubes de Chile: pesos por deportista hábil al mes', `type="number" inputmode="numeric" min="0" step="1" value="${st.price_clp}"`)}${inp('m-usd', 'Clubes fuera de Chile: dólares por deportista hábil al mes', `type="number" inputmode="decimal" min="0" step="0.01" value="${+st.price_usd}"`)}<div class="err" id="m-err"></div>${btn('Guardar tarifas', 'A.mTarSave()', 'ok', 'check')}</div>` +
-      note(`El país de cada club se cambia en Clubes. Los clubes nuevos quedan en Chile. Última actualización: ${fDateY(st.updated_at.slice(0, 10))}.`);
+    return `<div class="card">${inp('m-clp', 'Usuarios de Chile: pesos por usuario al mes', `type="number" inputmode="numeric" min="0" step="1" value="${st.price_clp}"`)}${inp('m-usd', 'Usuarios fuera de Chile: dólares por usuario al mes', `type="number" inputmode="decimal" min="0" step="0.01" value="${+st.price_usd}"`)}<div class="err" id="m-err"></div>${btn('Guardar tarifas', 'A.mTarSave()', 'ok', 'check')}</div>` +
+      note(`Deportistas, apoderados, entrenadores (profesores y cuerpo técnico) y proveedores pagan su propia cuota. El club y la federación pagan una cuota por su cuenta y otra por cada directivo activo; el directivo no paga aparte. Los deportistas de clubes sin mensualidad quedan exentos. Las cuentas nuevas quedan en Chile; cada usuario puede indicar su país y tú lo cambias en Cuentas. Última actualización: ${fDateY(st.updated_at.slice(0, 10))}.`);
   }
 });
 A.mTarSave = () => mDo(() => mSave('tarifas', { price_clp: val('m-clp'), price_usd: val('m-usd') }), 'Tarifas guardadas');
@@ -4229,17 +4259,17 @@ A.mUserDelOk = i => { const a = (M().admins || [])[i]; return a && mDo(() => SB.
 route('/master/mas', {
   title: 'Más', tab: 'mmas', root: true, roles: ['master'], render: () => {
     const x = M().me, lst = a => (a = a.filter(Boolean)).length ? list(a) : '';
-    return lst([mOk('promociones') && li({ ic: 'tag', color: 'pink', title: 'Promociones', href: '/master/promos' }), mOk('tarifas') && li({ ic: 'money', color: 'teal', title: 'Tarifas', sub: 'Valor por deportista hábil', href: '/master/tarifas' }), mOk('tarifas') && li({ ic: 'card', color: 'blue', title: 'Formas de pago', sub: 'Cómo pagan los clubes su mensualidad', href: '/master/metodos' }), mOk('usuarios') && li({ ic: 'shield', color: 'indigo', title: 'Usuarios Master', sub: 'Accesos de cada persona', href: '/master/usuarios' })].filter(Boolean)) +
+    return lst([mOk('promociones') && li({ ic: 'tag', color: 'pink', title: 'Promociones', href: '/master/promos' }), mOk('tarifas') && li({ ic: 'money', color: 'teal', title: 'Tarifas', sub: 'Valor por usuario al mes', href: '/master/tarifas' }), mOk('tarifas') && li({ ic: 'card', color: 'blue', title: 'Formas de pago', sub: 'Link de los botones PAGAR y otras formas', href: '/master/metodos' }), mOk('usuarios') && li({ ic: 'shield', color: 'indigo', title: 'Usuarios Master', sub: 'Accesos de cada persona', href: '/master/usuarios' })].filter(Boolean)) +
       list([x.account && li({ ic: 'user', color: 'green', title: 'Ir a mi cuenta de My Club', on: 'A.mCuenta()' }), li({ ic: 'logout', color: 'gray', title: 'Cerrar sesión', on: 'A.logout()' })].filter(Boolean)) +
       `<div class="center tiny muted">${esc(x.email)} · Panel Master de My Club</div>`;
   }
 });
 
 // --- Estado de un club, pagos informados y formas de pago de My Club ---
-A.mState = (id, status) => mDo(() => mSave('estado', { id, status }), 'Estado del club actualizado');
+A.mState = (id, status) => mDo(() => mSave('estado', { id, status }), 'Estado actualizado');
 A.mRepSheet = id => {
   const r = (M().reports || []).find(x => x.id === id); if (!r) return;
-  sheet('Pago informado', `<div class="card small">${mRow('Club', esc(mClubNom(r.club_id)))}${mRow('Meses', perTxt(r))}${mRow('Monto', `<b>${money(r.amount, r.currency)}</b>`)}${r.method ? mRow('Forma de pago', esc(r.method)) : ''}${r.reference ? mRow('Referencia', esc(r.reference)) : ''}${mRow('Informado', fDateY(r.date))}</div>` +
+  sheet('Pago informado', `<div class="card small">${mRow('Cuenta', esc(mRepNom(r)) + (r.account_id && mAcc(r.account_id) ? ' · ' + mTipoNom(mAcc(r.account_id).type) : ''))}${mRow('Meses', perTxt(r))}${mRow('Monto', `<b>${money(r.amount, r.currency)}</b>`)}${r.method ? mRow('Forma de pago', esc(r.method)) : ''}${r.reference ? mRow('Referencia', esc(r.reference)) : ''}${mRow('Informado', fDateY(r.date))}</div>` +
     `<p class="small muted">Revisa que el dinero haya llegado a la cuenta de My Club antes de confirmar.</p>` +
     inp('m-ramount', `Monto recibido (${r.currency})`, `type="number" inputmode="decimal" min="0" step="0.01" value="${+r.amount}"`, 'Si llegó otro monto, corrígelo: se aplica a los meses más antiguos primero.') +
     inp('m-rnote', 'Nota (obligatoria si rechazas)', 'maxlength="300"') +
@@ -4259,11 +4289,12 @@ const metTxt = m => { const d = m.data || m; return [d.holder, d.rut && 'RUT ' +
 route('/master/metodos', {
   title: 'Formas de pago', tab: 'mmas', roles: ['master'], render: () => {
     if (!mOk('tarifas')) return mSin();
-    const ms = M().methods || [], on = !!(M().settings || {}).online_pay;
-    return `<div class="card"><div class="row gap8"><b style="flex:1">Pago en línea con Mercado Pago</b>${badge(on ? 'Activo' : 'Apagado', on ? 'ok' : 'mute')}</div><div class="small muted mt8">Los clubes de Chile pagan con tarjeta o saldo de Mercado Pago, el dinero llega a la cuenta de My Club y el pago queda registrado solo en Ingresos y egresos. Actívalo después de conectar la cuenta de Mercado Pago de My Club.</div><div class="mt12">${btn(on ? 'Apagar pago en línea' : 'Activar pago en línea', `A.mOnline(${!on})`, on ? 'ghost' : 'ok', 'card')}</div></div>` +
-      note('Así pagan los clubes su mensualidad a My Club. Aparecen en el botón Pagar del club, en este orden. Puedes agregar más cuando las tengas.') +
+    const ms = M().methods || [], on = !!(M().settings || {}).online_pay, link = (M().settings || {}).pay_link || '';
+    return `<div class="card"><div class="row gap8"><b style="flex:1">Link de pago de los botones PAGAR</b>${badge(link ? 'Vinculado' : 'Sin link', link ? 'ok' : 'warn')}</div><div class="small muted mt8">Lo abre el botón PAGAR de todos los usuarios (hábil, en revisión e inhabilitado). Puede llevar <b>{monto}</b>, <b>{meses}</b> e <b>{id}</b>: se reemplazan por el total a pagar, los meses y el ID del usuario.</div>${inp('m-plink', 'Link de pago', `type="url" value="${esc(link)}" placeholder="https://" maxlength="500" autocomplete="off"`)}<div class="err" id="m-err"></div>${btn(link ? 'Guardar link' : 'Vincular link', 'A.mLinkSave()', 'ok', 'check')}${link ? `<div class="mt8">${btn('Quitar link', 'A.mLinkSave(true)', 'ghost', 'x')}</div>` : ''}</div>` +
+      `<div class="card"><div class="row gap8"><b style="flex:1">Pago en línea con Mercado Pago</b>${badge(on ? 'Activo' : 'Apagado', on ? 'ok' : 'mute')}</div><div class="small muted mt8">Los usuarios de Chile pagan con tarjeta o saldo de Mercado Pago, el dinero llega a la cuenta de My Club y el pago queda registrado solo en Ingresos y egresos. Actívalo después de conectar la cuenta de Mercado Pago de My Club.</div><div class="mt12">${btn(on ? 'Apagar pago en línea' : 'Activar pago en línea', `A.mOnline(${!on})`, on ? 'ghost' : 'ok', 'card')}</div></div>` +
+      note('Otras formas de pago: aparecen debajo del link en la ventana PAGAR de cada usuario, en este orden.') +
       btn('Agregar forma de pago', 'A.mMetSheet()', 'ok', 'plus') + '<div class="mt12"></div>' +
-      (ms.length ? list(ms.map(m => li({ ic: m.kind === 'transferencia' ? 'bank' : m.kind === 'link' ? 'card' : 'info', color: m.active ? m.kind === 'link' ? 'blue' : 'green' : 'gray', title: esc(m.name), sub: `${MET_KIND.find(k => k[0] === m.kind)[1].split(' (')[0]}${m.active ? '' : ' · Inactiva'}`, on: `A.mMetSheet('${m.id}')` }))) : empty('card', 'Sin formas de pago', 'Agrega al menos una para que los clubes puedan pagar.'));
+      (ms.length ? list(ms.map(m => li({ ic: m.kind === 'transferencia' ? 'bank' : m.kind === 'link' ? 'card' : 'info', color: m.active ? m.kind === 'link' ? 'blue' : 'green' : 'gray', title: esc(m.name), sub: `${MET_KIND.find(k => k[0] === m.kind)[1].split(' (')[0]}${m.active ? '' : ' · Inactiva'}`, on: `A.mMetSheet('${m.id}')` }))) : empty('card', 'Sin otras formas de pago', 'Opcional: transferencia u otras instrucciones.'));
   }
 });
 A.mMetSheet = (id, kind) => {
@@ -4273,70 +4304,136 @@ A.mMetSheet = (id, kind) => {
     : k === 'link' ? inp('m-url', 'Link de pago', `type="url" value="${v('url')}" placeholder="https://" maxlength="500" autocomplete="off"`) + inp('m-info', 'Indicaciones (opcional)', `value="${v('info')}" maxlength="500"`)
       : field('Instrucciones', `<textarea class="input" id="m-info" maxlength="500">${v('info')}</textarea>`);
   sheet(m ? 'Editar forma de pago' : 'Nueva forma de pago', select('m-mkind', 'Tipo', MET_KIND, k, `onchange="A.mMetSheet('${m ? m.id : ''}',this.value)"`) +
-    inp('m-mname', 'Nombre que verá el club', `value="${esc(m ? m.name : k === 'transferencia' ? 'Transferencia bancaria' : k === 'link' ? 'Mercado Pago' : '')}" maxlength="80"`) + campos +
-    (m ? `<label class="check"><input type="checkbox" id="m-mact" ${m.active ? 'checked' : ''}><span>Visible para los clubes</span></label>` : '') +
+    inp('m-mname', 'Nombre que verá el usuario', `value="${esc(m ? m.name : k === 'transferencia' ? 'Transferencia bancaria' : k === 'link' ? 'Mercado Pago' : '')}" maxlength="80"`) + campos +
+    (m ? `<label class="check"><input type="checkbox" id="m-mact" ${m.active ? 'checked' : ''}><span>Visible para los usuarios</span></label>` : '') +
     `<div class="err" id="m-err"></div>${btn('Guardar', `A.mMetSave('${m ? m.id : ''}')`, 'ok', 'check')}${m ? `<div class="mt8">${btn('Eliminar', `A.mDel('metodo','${m.id}')`, 'ghost', 'trash')}</div>` : ''}`);
 };
+A.mLinkSave = quitar => mDo(() => mSave('link', { url: quitar ? '' : val('m-plink') }), quitar ? 'Link quitado' : 'Link de pago vinculado');
 A.mOnline = on => mDo(() => SB.rpc('master_online_pay', { p_on: on }), on ? 'Pago en línea activado' : 'Pago en línea apagado');
 A.mMetSave = id =>mDo(() => mSave('metodo', { id: id || null, kind: val('m-mkind'), name: val('m-mname'), bank: val('m-bank'), accType: val('m-acc'), number: val('m-num'), holder: val('m-hold'), rut: val('m-rut'), email: val('m-mail'), url: val('m-url'), info: val('m-info'), active: id ? val('m-mact') : true }), 'Forma de pago guardada');
 
-// --- Club: estado ante My Club y pago de su mensualidad (club_billing, club_report_payment) ---
-const clubBillLoad = async () => { if (S.session.real && !S.session.master && role() === 'directivo') S.myclub = await SB.rpc('club_billing').catch(() => null); };
-const clubInactive = () => S.session.real && role() === 'directivo' && !!S.myclub && S.myclub.state === 'inactivo';
-const MSG_CLUB_INACTIVO = 'Tu club está inactivo: solo puedes ver y pagar la mensualidad de My Club.';
-function clubStateNote() {
-  const b = S.myclub; if (!b || b.state === 'activo') return '';
-  const t = b.state === 'inactivo' ? `<b>Club inactivo.</b> ${b.manual === 'inactivo' ? 'My Club lo desactivó.' : `Tiene ${mesesImp(b.owed).toLowerCase()} de My Club.`} Solo puedes ver la información y pagar la mensualidad.` : `<b>Club en revisión:</b> ${mesesImp(b.owed).toLowerCase()} de My Club. Con 5 meses impagos queda inactivo.`;
-  return note(t, b.state === 'inactivo' ? 'bad' : 'warn', 'alert') + goBtn('Pagar mensualidad de My Club', '/d/myclub', b.state === 'inactivo' ? 'naranjo' : 'ok', 'card') + '<div class="mt12"></div>';
+// --- Mensualidad de My Club de cada usuario (my_billing, my_report_payment, set_my_country) ---
+// Cada cuenta paga $1.000 al mes en Chile o US$ 1 fuera (deportistas, apoderados, entrenadores, proveedores).
+// El club (o federación) paga una cuota por su cuenta y otra por cada directivo activo; el directivo no paga aparte y
+// tiene el estado del club (my_billing devuelve covered y payerName). El deportista de clubes sin mensualidad queda exento.
+// Hábil: 0 o 1 mes vencido · En revisión: 2 (la app se ve en gris y sigue operativa, botón PAGAR amarillo)
+// · Inhabilitado: 3 o más (todo bloqueado, solo el botón PAGAR rojo). Al pagar o avisar el pago vuelve a hábil de inmediato.
+const clubBillLoad = async () => { S.myclub = S.session.real && !S.session.master ? await SB.rpc('my_billing').catch(() => null) : null; };
+const MC_ST = { habil: ['Hábil', 'ok'], revision: ['En revisión', 'yel'], inhabilitado: ['Inhabilitado', 'bad'] };
+const mcSt = st => badge(...(MC_ST[st] || MC_ST.habil));
+// En el modo demo el estado se simula: así se pueden ver los tres estados y el pago sin cuenta real.
+function demoBilling() {
+  const st = (S.demoBill || {}).state || 'habil', mes = today().slice(0, 7), n = st === 'inhabilitado' ? 3 : st === 'revision' ? 2 : 0, pagado = !!(S.demoBill || {}).paid;
+  const dir = myDirector(), esClub = role() === 'directivo', clubId = dir ? dir.clubId : esClub ? cid() : null;
+  const users = esClub ? 1 + S.directors.filter(d => d.clubId === clubId && d.active).length : 1;
+  const charges = Array.from({ length: 6 }, (_, i) => { const per = addMonths(mes + '-01', -i).slice(0, 7), debe = i === 0 ? !pagado : i <= n; return { period: per, amount: 1000 * users, currency: 'CLP', exempt: false, users, paid: debe ? 0 : 1000 * users }; });
+  return { state: st, manual: 'auto', owed: n, country: 'CL', currency: 'CLP', exempt: false, online: false, payLink: null, demo: true, charges, reports: [],
+    type: dir ? 'dirigente' : esClub ? 'club' : (acct() || {}).type, users, price: 1000, covered: !!dir, payerName: dir ? (club(clubId) || {}).name : null,
+    methods: [{ id: 'demo', kind: 'transferencia', name: 'Transferencia bancaria (ejemplo)', data: { bank: 'Banco de ejemplo', accType: 'Cuenta corriente', number: '000000000', holder: 'My Club SpA', rut: '76.000.000-0' } }] };
 }
+const MB = () => !S.session.loggedIn || role() === 'master' ? null : S.session.real ? S.myclub : demoBilling();
+const mcEstado = () => (MB() || {}).state || 'habil';
+const clubInactive = () => mcEstado() === 'inhabilitado';
+const MSG_CLUB_INACTIVO = 'Tu cuenta está inhabilitada por mensualidades de My Club impagas. Toca PAGAR para volver a usarla.';
+const mesesImpU = n => n ? `${n} ${n === 1 ? 'mes vencido' : 'meses vencidos'} sin pagar` : 'Sin meses vencidos';
 const mcSaldo = x => Math.max(0, Math.round((x.amount - x.paid) * 100) / 100);
-const mcInformado = per => (S.myclub.reports || []).some(r => r.status === 'pendiente' && r.periods.some(p => p.slice(0, 7) === per));
-route('/d/myclub', {
-  title: 'Mensualidad My Club', roles: ['directivo'], render: () => {
-    const b = S.myclub; if (!b) return empty('card', 'No disponible', 'La mensualidad de My Club se ve con la cuenta real del club.');
-    const hoy = iso(new Date()), venc = x => monthEnd(x.period + '-01') < hoy, pend = b.charges.filter(x => mcSaldo(x) > 0), hechos = b.charges.filter(x => mcSaldo(x) === 0 && +x.amount > 0);
-    const estado = `<div class="card"><div class="row gap8"><b style="flex:1">Estado del club</b>${clSt(b.state)}</div><div class="small muted mt8">${b.state === 'activo' ? 'Tu club puede usar todas las funciones.' : b.state === 'revision' ? 'Con 5 meses impagos el club queda inactivo.' : 'Solo puedes ver la información y pagar. My Club reactiva el club al confirmar tu pago.'} ${mesesImp(b.owed)}.${b.manual !== 'auto' ? ' Estado fijado por My Club.' : ''}</div></div>`;
-    const lista = pend.length ? sec('Por pagar') + `<div class="list">${pend.map(x => { const inf = mcInformado(x.period); return `<label class="li">${b.canPay && !inf ? `<input type="checkbox" name="mc" value="${x.period}" ${venc(x) ? 'checked' : ''} onchange="A.mcToggle()" style="width:22px;height:22px;accent-color:var(--primary2);flex-shrink:0" aria-label="Seleccionar ${mesNom(x.period)}">` : ''}<span class="tx"><span class="t">Mensualidad de ${mesNom(x.period)}</span><span class="s">${x.players} deportistas hábiles${+x.paid ? ' · abonado ' + money(x.paid, x.currency) : ''}</span></span><span class="center"><b>${money(mcSaldo(x), x.currency)}</b><br>${inf ? badge('Pago informado', 'info') : venc(x) ? badge('Vencida', 'bad') : badge('Pendiente', 'warn')}</span></label>`; }).join('')}</div>` + (b.canPay ? `<button class="btn ok" id="mc-btn" onclick="A.mcPaySheet()">Selecciona qué pagar</button>` : note('Solo la cuenta del club o un directivo con acceso a finanzas puede pagar.')) : empty('check', 'Estás al día', 'No hay mensualidades de My Club por pagar.');
-    const reps = (b.reports || []).length ? sec('Pagos informados') + list(b.reports.slice(0, 10).map(r => li({ ic: 'money', color: r.status === 'confirmado' ? 'green' : r.status === 'rechazado' ? 'red' : 'orange', title: `${money(r.amount, r.currency)} · ${r.status === 'confirmado' ? 'Confirmado' : r.status === 'rechazado' ? 'Rechazado' : 'Por confirmar'}`, sub: `${perTxt(r)} · ${fDateY(r.date)}${r.note ? ' · ' + esc(r.note) : ''}` }))) : '';
-    const hist = hechos.length ? sec('Pagadas') + list(hechos.slice(0, 12).map(x => li({ ic: 'receipt', color: 'green', title: 'Mensualidad de ' + mesNom(x.period), sub: `${x.players} deportistas hábiles`, right: `<b>${money(x.amount, x.currency)}</b>` }))) : '';
-    return estado + lista + reps + hist + note('My Club cobra cada mes por deportista hábil del club. La mensualidad vence el último día de cada mes.');
-  }, after: () => { if ($('#mc-btn')) A.mcToggle(); mcVuelta(); }
-});
-// Vuelta desde Mercado Pago: el pago lo registra el servidor al recibir el aviso; aquí solo se informa y se recarga.
-function mcVuelta() {
-  const u = location.href; if (!/[?&]pago=myclub/.test(u)) return;
-  const okp = /[?&](collection_status|status)=approved/.test(u), pend = /[?&](collection_status|status)=(pending|in_process)/.test(u);
-  history.replaceState(null, '', location.pathname + '#/d/myclub');
-  toast(okp ? 'Mercado Pago aprobó tu pago. Lo registramos en unos segundos.' : pend ? 'Tu pago quedó pendiente en Mercado Pago. Se registra cuando se apruebe.' : 'El pago no se completó. Puedes intentarlo de nuevo.', okp ? 'ok' : 'warn');
-  if (okp || pend) setTimeout(() => refreshReal().catch(() => {}), 5000);
+const mcInformado = per => ((MB() || {}).reports || []).some(r => r.status === 'pendiente' && r.periods.some(p => p.slice(0, 7) === per));
+// Lo que se paga con el botón PAGAR: todos los meses con saldo, sin pago informado y en una sola moneda (la del mes más antiguo).
+function mcPorPagar() {
+  const b = MB(); if (!b) return [];
+  const l = b.charges.filter(x => mcSaldo(x) > 0 && !mcInformado(x.period)).sort((a, c) => a.period.localeCompare(c.period));
+  return l.filter(x => x.currency === (l[0] || {}).currency);
 }
-const mcSel = () => checked('mc').map(p => S.myclub.charges.find(x => x.period === p)).filter(Boolean);
-A.mcToggle = () => {
-  const l = mcSel(), b = $('#mc-btn'), curs = [...new Set(l.map(x => x.currency))];
-  b.disabled = !l.length || curs.length > 1;
-  b.textContent = !l.length ? 'Selecciona qué pagar' : curs.length > 1 ? 'Paga por separado pesos y dólares' : `Pagar ${money(sum(l, mcSaldo), curs[0])}`;
+const mcTotal = l => l.length ? money(sum(l, mcSaldo), l[0].currency) : money(0, 'CLP');
+const mcUsu = x => x.users > 1 ? ` · ${x.users} usuarios` : '';
+// Explica quién paga la cuenta: el directivo lo paga su club; el club paga por su cuenta y cada directivo.
+function mcQuien(b) {
+  const p = money(b.price || (b.currency === 'USD' ? 1 : 1000), b.currency);
+  if (b.covered) return `Tu mensualidad la paga ${esc(b.payerName || 'tu club')}: ${p} por cada usuario del club. Tu cuenta tiene el estado del club y el botón PAGAR paga la mensualidad del club.`;
+  if (['club', 'federacion'].includes(b.type)) return `${b.type === 'club' ? 'El club' : 'La federación'} paga ${p} al mes por cada usuario que entra con su perfil: ${b.users === 1 ? 'hoy solo su cuenta' : `su cuenta y ${b.users - 1} ${b.users === 2 ? 'directivo' : 'directivos'} (${b.users} usuarios = ${money((b.price || 0) * b.users, b.currency)})`}. Deportistas, apoderados y entrenadores pagan su propia cuota.`;
+  return '';
+}
+// El link de pago puede llevar {monto}, {meses} e {id}: se reemplazan por el total, los meses y el ID de la cuenta.
+function mcLink(l) {
+  const b = MB(); if (!b || !b.payLink) return '';
+  const tot = String(Math.round(sum(l, mcSaldo) * 100) / 100), pers = l.map(x => x.period).join(','), id = (acct() || {}).id || '';
+  return b.payLink.replace(/\{monto\}/g, encodeURIComponent(tot)).replace(/\{meses\}/g, encodeURIComponent(pers)).replace(/\{id\}/g, encodeURIComponent(id));
+}
+// Botón PAGAR flotante: amarillo en revisión y rojo cuando la cuenta está inhabilitada.
+function mcBarra(r) {
+  const bar = $('#paybar'), st = r && !r.bare && !r.public ? mcEstado() : 'habil', b = MB();
+  $('#phone').classList.toggle('st-rev', st === 'revision');
+  $('#phone').classList.toggle('st-inh', st === 'inhabilitado');
+  if (st === 'habil' || !b) { bar.innerHTML = ''; bar.className = ''; return; }
+  const l = mcPorPagar();
+  bar.className = (st === 'inhabilitado' ? 'inh' : 'rev') + (r.noTabs ? ' sin-tabs' : '');
+  bar.innerHTML = (st === 'inhabilitado' ? `<div class="pb-msg"><b>Cuenta inhabilitada</b><span>${b.manual === 'inhabilitado' ? 'My Club inhabilitó tu cuenta.' : mesesImpU(b.owed) + '.'} Paga para volver a usar My Club.</span></div>` : '') +
+    `<button class="pb-btn" onclick="A.pagarSheet()" aria-label="Pagar mensualidad de My Club">${icon('card', 22)}PAGAR${l.length ? ' ' + mcTotal(l) : ''}</button>` +
+    (st === 'revision' ? `<div class="pb-sub">En revisión · ${mesesImpU(b.owed).toLowerCase()}</div>` : '');
+}
+// Tarjeta del inicio: aviso del estado y botón PAGAR cuando hay algo por pagar.
+function mcHomeCard() {
+  const b = MB(); if (!b || b.exempt) return '';
+  const l = mcPorPagar(), st = b.state; if (!l.length && st === 'habil') return '';
+  const t = st === 'inhabilitado' ? `<b>Cuenta inhabilitada.</b> ${mesesImpU(b.owed)}. Solo puedes pagar la mensualidad de My Club.` : st === 'revision' ? `<b>Cuenta en revisión:</b> ${mesesImpU(b.owed).toLowerCase()}. Con 3 meses queda inhabilitada.` : `Mensualidad de My Club por pagar: <b>${mcTotal(l)}</b>. Vence el último día del mes.`;
+  return `<div class="card mcard ${st}">${note(t, st === 'habil' ? '' : st === 'revision' ? 'warn' : 'bad', st === 'habil' ? 'card' : 'alert')}${l.length ? `<button class="btn pagar ${st}" onclick="A.pagarSheet()">${icon('card', 20)}PAGAR ${mcTotal(l)}</button>` : ''}</div>`;
+}
+A.pagarSheet = () => {
+  const b = MB(); if (!b) return;
+  const l = mcPorPagar(), st = b.state, ms = b.methods || [], pers = l.map(x => x.period).join(','), tot = mcTotal(l);
+  const cerrar = st === 'inhabilitado' ? `<div class="mt12">${btn('Cerrar sesión', 'A.logout()', 'ghost', 'logout')}</div>` : '';
+  if (!l.length) return sheet('Mensualidad My Club', `<div class="card center"><div class="small muted">Estado</div><div class="mt8">${mcSt(st)}</div><p class="small muted">${b.exempt ? 'Estás exento: tus clubes no cobran mensualidad.' : (b.reports || []).some(r => r.status === 'pendiente') ? 'Tu pago informado está en revisión de My Club.' : 'No tienes mensualidades por pagar.'}</p></div>` + goBtn('Ver detalle', '/mi-mensualidad', 's2', 'doc') + cerrar);
+  const link = mcLink(l), ol = !!b.online && l[0].currency === 'CLP' && !b.demo;
+  const principal = b.demo ? `<div class="card"><div class="small muted">Modo demo: el pago es simulado y deja la cuenta hábil al instante.</div><div class="mt12">${btn('PAGAR ' + tot, 'A.demoPagar()', 'pagar ' + st, 'card')}</div></div>`
+    : link ? `<div class="card"><a class="btn pagar ${st}" style="text-decoration:none" href="${esc(link)}" target="_blank" rel="noopener noreferrer" onclick="A.pagoLinkAbierto()">${icon('card', 20)}PAGAR ${tot}</a><div class="hint mt8">Se abre la página de pago de My Club. Al terminar vuelve aquí y toca "Ya pagué".</div></div>`
+      : ol ? '' : note('My Club aún no configura el link de pago. Usa una de las formas de pago de abajo.', 'warn');
+  const enLinea = ol ? `<div class="card"><div class="small muted">Con tarjeta de crédito, débito o saldo de Mercado Pago. El pago queda registrado solo.</div><div class="err" id="mc-err-ol"></div><div class="mt12">${btn((link ? 'Pagar con Mercado Pago ' : 'PAGAR ') + tot, `A.mcOnline('${pers}')`, link ? 's2' : 'pagar ' + st, 'card')}</div></div>` : '';
+  const aviso = b.demo ? '' : sec('¿Ya pagaste?') + `<div class="card">${select('mc-met', 'Forma de pago usada', [...(link ? ['Link de pago'] : []), ...ms.map(m => m.name), 'Otra'], link ? 'Link de pago' : ms[0] ? ms[0].name : 'Otra')}${inp('mc-ref', 'N° de operación o referencia (opcional)', 'maxlength="120" autocomplete="off"')}<div class="err" id="mc-err"></div>${btn('Ya pagué: avisar a My Club', `A.mcReport('${pers}')`, 'ok', 'send')}<div class="hint mt8">Tu cuenta queda hábil de inmediato. My Club revisa el pago; si no llega, la deuda vuelve.</div></div>`;
+  sheet('Pagar a My Club', `<div class="card"><div class="row gap8"><span class="small muted sp">Estado de tu cuenta</span>${mcSt(st)}</div><div class="small muted mt8">Total a pagar</div><div class="big">${tot}</div>${l.map(x => `<div class="row small mt8"><span class="sp">Mensualidad de ${mesNom(x.period)}${mcUsu(x)}</span><b>${money(mcSaldo(x), x.currency)}</b></div>`).join('')}${b.covered ? `<div class="hint mt8">Pagas la mensualidad de ${esc(b.payerName || 'tu club')}.</div>` : ''}</div>` +
+    principal + enLinea + (ms.length && !b.demo ? sec(link || ol ? 'Otras formas de pago' : 'Formas de pago') + ms.map((m, i) => metodoCard(m, m.kind === 'transferencia' ? `A.mcCopy(${i})` : '')).join('') : '') + aviso + cerrar);
 };
-A.mcCopy = i => copyTxt(metTxt(S.myclub.methods[i]));
-A.mcPaySheet = () => {
-  const l = mcSel(); if (!l.length) return;
-  const ms = S.myclub.methods || [], tot = money(sum(l, mcSaldo), l[0].currency), pers = l.map(x => x.period).join(',');
-  // Pago en línea: solo en pesos y cuando My Club lo activa. El resto de las formas de pago sigue con "Avisar que pagué".
-  const ol = !!S.myclub.online && l[0].currency === 'CLP';
-  const enLinea = ol ? sec('Pagar en línea') + `<div class="card"><div class="small muted">Con tarjeta de crédito, débito o saldo de Mercado Pago. El pago queda registrado solo, sin que tengas que avisar.</div><div class="err" id="mc-err-ol"></div><div class="mt12">${btn('Pagar ' + tot + ' con Mercado Pago', `A.mcOnline('${pers}')`, 'ok', 'card')}</div></div>` : '';
-  sheet('Pagar a My Club', `<div class="card"><div class="small muted">Total a pagar</div><div class="big">${tot}</div>${l.map(x => `<div class="row small mt8"><span class="sp">Mensualidad de ${mesNom(x.period)}</span><b>${money(mcSaldo(x), x.currency)}</b></div>`).join('')}</div>` + enLinea +
-    (ms.length ? sec(ol ? 'Otras formas de pago' : 'Formas de pago') + ms.map((m, i) => metodoCard(m, m.kind === 'transferencia' ? `A.mcCopy(${i})` : '')).join('') : ol ? '' : note('My Club aún no publica sus formas de pago. Escríbenos desde Ayuda y contacto.', 'warn')) +
-    (ms.length || !ol ? sec('Después de pagar') + `<div class="card">${select('mc-met', 'Forma de pago usada', [...ms.map(m => m.name), 'Otra'], ms[0] ? ms[0].name : 'Otra')}${inp('mc-ref', 'N° de operación o referencia (opcional)', 'maxlength="120" autocomplete="off"')}<div class="err" id="mc-err"></div>${btn('Avisar a My Club que pagué', `A.mcReport('${pers}')`, 'ok', 'send')}<div class="hint mt8">My Club revisa el pago y lo confirma. Mientras tanto el mes queda como "Pago informado".${ol ? ' Si pagaste con Mercado Pago no necesitas avisar.' : ''}</div></div>` : ''));
-};
+A.pagoLinkAbierto = () => setTimeout(() => { const s = $('#mc-met'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+A.mcCopy = i => copyTxt(metTxt(MB().methods[i]));
 A.mcOnline = async pers => {
   const o = overlay('Conectando con Mercado Pago…');
   try { const r = await SB.fn('myclub-pagar', { periods: pers.split(','), back: appUrl() }); location.href = r.url; }
   catch (e) { o.remove(); const m = e.status === 404 ? 'El pago en línea aún no está activado. Usa otra forma de pago.' : e.message, er = $('#mc-err-ol'); if (er) er.textContent = m; else toast(m, 'warn'); }
 };
 A.mcReport = async pers => {
-  try { await SB.rpc('club_report_payment', { p: { periods: pers.split(','), method: val('mc-met'), reference: val('mc-ref') } }); }
+  try { await SB.rpc('my_report_payment', { p: { periods: pers.split(','), method: val('mc-met'), reference: val('mc-ref') } }); }
   catch (e) { const er = $('#mc-err'); if (er) er.textContent = e.message; return; }
-  closeSheet(); await refreshReal(); toast('Listo: avisamos a My Club. Confirmará tu pago pronto.');
+  closeSheet(); await refreshReal(); toast('Listo: tu cuenta está hábil. My Club confirmará tu pago.');
 };
+A.demoPagar = () => { S.demoBill = { state: 'habil', paid: true }; save(); closeSheet(); rerender(); toast('Pago simulado: tu cuenta quedó hábil'); };
+A.demoBillSet = st => { S.demoBill = { state: st, paid: false }; save(); rerender(); toast('Estado simulado: ' + MC_ST[st][0]); };
+A.mcCountry = async c => {
+  try { S.myclub = await SB.rpc('set_my_country', { p_country: c }); rerender(); toast(c === 'CL' ? 'Pagas en pesos chilenos' : 'Pagas en dólares'); }
+  catch (e) { toast(e.message, 'bad'); }
+};
+const mcPantalla = {
+  title: 'Mensualidad My Club', render: () => {
+    const b = MB(); if (!b) return empty('card', 'No disponible', 'No pudimos cargar tu mensualidad de My Club. Revisa tu conexión.');
+    const hoy = S.session.real ? iso(new Date()) : today(), venc = x => monthEnd(x.period + '-01') < hoy, pend = b.charges.filter(x => mcSaldo(x) > 0), hechos = b.charges.filter(x => mcSaldo(x) === 0 && +x.amount > 0), l = mcPorPagar(), st = b.state;
+    const precio = money(b.price || (b.currency === 'USD' ? 1 : 1000), b.currency), quien = mcQuien(b);
+    const estado = `<div class="card"><div class="row gap8"><b style="flex:1">Estado de tu cuenta</b>${mcSt(st)}</div>${quien ? `<div class="small mt8">${quien}</div>` : ''}<div class="small muted mt8">${b.exempt ? 'Estás exento: los clubes donde juegas no cobran mensualidad.' : st === 'habil' ? 'Puedes usar todas las funciones.' : st === 'revision' ? 'La app se ve en gris y sigue funcionando. Con 3 meses vencidos tu cuenta queda inhabilitada.' : 'Todo está bloqueado: solo puedes pagar. Al pagar vuelves a estar hábil de inmediato.'} ${b.exempt ? '' : mesesImpU(b.owed) + '.'}${b.manual !== 'auto' ? ' Estado fijado por My Club.' : ''}</div>${l.length ? `<div class="mt12"><button class="btn pagar ${st}" onclick="A.pagarSheet()">${icon('card', 20)}PAGAR ${mcTotal(l)}</button></div>` : ''}</div>`;
+    const demo = b.demo ? sec('Simular estado (solo demo)') + `<div class="card">${select('mc-sim', 'Estado de la cuenta', Object.entries(MC_ST).map(([k, v]) => [k, v[0]]), st, `onchange="A.demoBillSet(this.value)"`)}<div class="hint">Hábil: 0 o 1 mes vencido. En revisión: 2. Inhabilitado: 3 o más.</div></div>` : '';
+    const lista = pend.length ? sec('Por pagar') + list(pend.map(x => li({ ic: 'calendar', color: mcInformado(x.period) ? 'blue' : venc(x) ? 'red' : 'yellow', title: 'Mensualidad de ' + mesNom(x.period) + mcUsu(x), sub: mcInformado(x.period) ? 'Pago informado: My Club lo está revisando' : venc(x) ? 'Vencida' : 'Vence el ' + fDateY(monthEnd(x.period + '-01')), right: `<b style="flex-shrink:0">${money(mcSaldo(x), x.currency)}</b>` }))) : b.exempt ? '' : empty('check', 'Estás al día', 'No tienes mensualidades de My Club por pagar.');
+    const reps = (b.reports || []).length ? sec('Pagos informados') + list(b.reports.slice(0, 10).map(r => li({ ic: 'money', color: r.status === 'confirmado' ? 'green' : r.status === 'rechazado' ? 'red' : 'orange', title: `${money(r.amount, r.currency)} · ${r.status === 'confirmado' ? 'Confirmado' : r.status === 'rechazado' ? 'Rechazado' : 'Por confirmar'}`, sub: `${perTxt(r)} · ${fDateY(r.date)}${r.note ? ' · ' + esc(r.note) : ''}` }))) : '';
+    const hist = hechos.length ? sec('Pagadas') + list(hechos.slice(0, 12).map(x => li({ ic: 'receipt', color: 'green', title: 'Mensualidad de ' + mesNom(x.period) + mcUsu(x), right: `<b>${money(x.amount, x.currency)}</b>` }))) : '';
+    const pais = S.session.real && !b.covered ? sec('País') + `<div class="card">${select('mc-pais', 'Dónde vives', PAISES, b.country, `onchange="A.mcCountry(this.value)"`)}<div class="hint">En Chile pagas en pesos; fuera de Chile, en dólares. Cambia desde el mes en curso.</div></div>` : '';
+    return estado + demo + lista + reps + hist + pais + note(`Cada cuenta de My Club paga ${precio} al mes: deportistas, apoderados, entrenadores, profesores, cuerpo técnico y proveedores pagan su propia cuota. El club, la asociación y la federación pagan ${precio} por cada usuario que entra con su perfil (su cuenta y cada directivo), no por sus deportistas ni apoderados. Los deportistas de clubes que no cobran mensualidad quedan exentos. Cada mes vence el último día.`);
+  }, after: () => mcVuelta()
+};
+route('/mi-mensualidad', mcPantalla);
+route('/d/myclub', mcPantalla);
+// Vuelta desde Mercado Pago: el pago lo registra el servidor al recibir el aviso; aquí solo se informa y se recarga.
+function mcVuelta() {
+  const u = location.href; if (!/[?&]pago=myclub/.test(u)) return;
+  const okp = /[?&](collection_status|status)=approved/.test(u), pend = /[?&](collection_status|status)=(pending|in_process)/.test(u);
+  history.replaceState(null, '', location.pathname + '#/mi-mensualidad');
+  toast(okp ? 'Mercado Pago aprobó tu pago. Lo registramos en unos segundos.' : pend ? 'Tu pago quedó pendiente en Mercado Pago. Se registra cuando se apruebe.' : 'El pago no se completó. Puedes intentarlo de nuevo.', okp ? 'ok' : 'warn');
+  if (okp || pend) setTimeout(() => refreshReal().catch(() => {}), 5000);
+}
 
 // --- Formas de pago del club: cuenta principal (clubPay) más las que el club agregue (clubPay.methods) ---
 const clubMethods = cl => ((clubPay(cl) || {}).methods || []).filter(m => m.active !== false);
@@ -4389,11 +4486,11 @@ A.mClave = async () => {
 
 // Solo se ingresan datos con una sesión de una cuenta creada. Quien revisa la app con el usuario demo
 // solo consulta, y en una cuenta real una acción que aún no tiene base de datos avisa: nunca finge guardar.
-const SOLO_VER = new Set('svAdd svDel svDup svType svOpAdd svOpDel svAll back ui homeEdit homeMove homeFlag homeReset login bioOn bioSkip bioLogin cmTpl cmFile cmImport addPlayer addContact inviteOpen inviteResend inviteAccept inviteReject activar activarNo activarSalir guardianSend guardianResolve guardianRemove logout completeReg recover newPass linkSearch linkPick linkCheck addCargo regType installHelp openNotif roleSheet setRole demoPick resetDemo doReset time rhClub pickKid addSport sportOther deleteAsk tfUpd certUpd bajaDebt loanType qtLine qtTotal showCom showReceipt playVideo comments claimView chatMenu toggleCh setMethod tpl csvSample delTeamSheet teamSheetEdit newChat newPost resign withdraw baja proposeT bcSport incomeName copyBank partToggle tsCargo tsPayCalc tsDoc'.split(' '));
+const SOLO_VER = new Set('demoPagar demoBillSet pagoLinkAbierto mcCopy svAdd svDel svDup svType svOpAdd svOpDel svAll back ui homeEdit homeMove homeFlag homeReset login bioOn bioSkip bioLogin cmTpl cmFile cmImport addPlayer addContact inviteOpen inviteResend inviteAccept inviteReject activar activarNo activarSalir guardianSend guardianResolve guardianRemove logout completeReg recover newPass linkSearch linkPick linkCheck addCargo regType installHelp openNotif roleSheet setRole demoPick resetDemo doReset time rhClub pickKid addSport sportOther deleteAsk tfUpd certUpd bajaDebt loanType qtLine qtTotal showCom showReceipt playVideo comments claimView chatMenu toggleCh setMethod tpl csvSample delTeamSheet teamSheetEdit newChat newPost resign withdraw baja proposeT bcSport incomeName copyBank partToggle tsCargo tsPayCalc tsDoc'.split(' '));
 // Funciones que solo existen para simular en el demo. La carga masiva crearía deportistas sin cuenta ni apoderado.
 // Lo único que puede hacer un club inactivo: mirar, pagar su mensualidad de My Club, cerrar sesión o eliminar su cuenta.
-const INACTIVO_OK = new Set('back ui homeEdit homeMove homeFlag homeReset logout installHelp openNotif showReceipt playVideo comments claimView chatMenu toggleCh copyBank setMethod deleteAsk deleteDo mcToggle mcCopy mcReport mcOnline mPanel'.split(' '));
-const SOLO_DEMO = new Set('time simLink simReply simJoin simVotes asmSim csvSample csvImport inviteAccept inviteReject resetDemo doReset scan'.split(' '));
+const INACTIVO_OK = new Set('back ui homeEdit homeMove homeFlag homeReset logout installHelp openNotif showReceipt playVideo comments claimView chatMenu toggleCh copyBank setMethod deleteAsk deleteDo mcCopy mcReport mcOnline mcCountry pagoLinkAbierto demoPagar demoBillSet mPanel'.split(' '));
+const SOLO_DEMO = new Set('demoPagar demoBillSet time simLink simReply simJoin simVotes asmSim csvSample csvImport inviteAccept inviteReject resetDemo doReset scan'.split(' '));
 const MSG_CREA_CUENTA = 'Estás en el modo demo: crea una cuenta para ingresar datos.';
 const MSG_SOLO_DEMO = 'Esta función no está disponible en cuentas reales.';
 const soloConsulta = () => HAS_DB && S.session.loggedIn && !S.session.real;
