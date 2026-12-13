@@ -62,9 +62,9 @@ def correr(t):
     t.rpc(club, 'add_sport', 'Fútbol')
     team = t.rpc(club, 'add_team', J({'sport': 'Fútbol', 'name': 'Sub-12', 'category': 'Sub-12', 'sex': 'Mixto'}))
 
-    nino = {'name': 'Martina Lagos', 'rut': rut(24555666), 'birth': '2015-05-10', 'email': 'Martina@Prueba.cl', 'phone': '+56912345678'}
+    nino = {'name': 'Martina Lagos', 'rut': rut(24555666), 'birth': '2011-05-10', 'email': 'Martina@Prueba.cl', 'phone': '+56912345678'}
     joven = {'name': 'Tomás Vera', 'rut': rut(21555777), 'birth': '2010-03-01', 'email': 'tomas@prueba.cl', 'phone': ''}
-    sin_mail = {'name': 'Pedro Sin Mail', 'rut': rut(25111222), 'birth': '2017-01-01', 'email': '', 'phone': ''}
+    sin_mail = {'name': 'Pedro Sin Mail', 'rut': rut(25111222), 'birth': '2011-01-01', 'email': '', 'phone': ''}
     add = lambda quien, kind, sport, tm, rows: t.rpc(quien, 'club_add_members', cid, kind, sport, tm, J(rows))
 
     # --- Permisos para inscribir ---

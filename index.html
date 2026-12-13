@@ -2965,12 +2965,14 @@ route('/d/jugadores', {
 route('/d/masivo', { title: 'Mensaje masivo', roles: ['directivo'], render: () => massForm() });
 
 // --- Carga masiva del club: planilla Excel (.xlsx) de deportistas o de apoderados ---
-// Deportistas: nombre, RUT, fecha de nacimiento, email y teléfono, más su deuda con el club a la fecha de la carga
-// y el % de descuento de su mensualidad (opcionales). Apoderados: nombre, email y teléfono; el resto de su ficha lo
+// Deportistas: nombre, RUT, fecha de nacimiento, email y teléfono; su apoderado (nombre, fono de WhatsApp y email:
+// obligatorio bajo 14 años, opcional desde los 14), y su deuda con el club a la fecha de la carga y el % de descuento
+// de su mensualidad (opcionales). Cada deportista y apoderado con email recibe un correo para crear su clave, y el
+// apoderado queda vinculado con sus pupilos (los hermanos comparten apoderado si traen el mismo email). Apoderados: nombre, email y teléfono; el resto de su ficha lo
 // completa el propio apoderado al entrar. La planilla se arma y se lee en el navegador, sin librerías.
-const CM_COLS = ['Nombre', 'RUT', 'Fecha de nacimiento', 'Email', 'Teléfono', 'Deuda', '% Descuento'];
+const CM_COLS = ['Nombre', 'RUT', 'Fecha de nacimiento', 'Email', 'Teléfono', 'Apoderado', 'Fono apoderado (WhatsApp)', 'Email apoderado', 'Deuda', '% Descuento'];
 const CM_COLS_AP = ['Nombre', 'Email', 'Teléfono'];
-const CM = { jugador: { cols: CM_COLS, w: [34, 16, 22, 30, 18, 14, 14], hoja: 'Deportistas', file: 'planilla_deportistas_myclub.xlsx', one: 'deportista', many: 'deportistas' }, apoderado: { cols: CM_COLS_AP, w: [34, 30, 18], hoja: 'Apoderados', file: 'planilla_apoderados_myclub.xlsx', one: 'apoderado', many: 'apoderados' }, entrenador: { cols: CM_COLS_AP, w: [34, 30, 18], hoja: 'Entrenadores', file: 'planilla_entrenadores_myclub.xlsx', one: 'entrenador', many: 'entrenadores' } };
+const CM = { jugador: { cols: CM_COLS, w: [34, 16, 22, 30, 18, 32, 27, 30, 14, 14], hoja: 'Deportistas', file: 'planilla_deportistas_myclub.xlsx', one: 'deportista', many: 'deportistas' }, apoderado: { cols: CM_COLS_AP, w: [34, 30, 18], hoja: 'Apoderados', file: 'planilla_apoderados_myclub.xlsx', one: 'apoderado', many: 'apoderados' }, entrenador: { cols: CM_COLS_AP, w: [34, 30, 18], hoja: 'Entrenadores', file: 'planilla_entrenadores_myclub.xlsx', one: 'entrenador', many: 'entrenadores' } };
 // Pantalla del club donde vive cada tipo, y botones AGREGAR y CARGA MASIVA de esa pantalla.
 const CM_BACK = { jugador: '/d/jugadores', apoderado: '/d/apoderados', entrenador: '/d/entrenadores' };
 const socioBtns = kind => `<div class="mb12">${btn('AGREGAR', `A.addSheet('${kind}')`, '', 'userplus')}<div class="mt8">${btn('CARGA MASIVA', `A.cmKindSheet('${kind}')`, 's2', 'upload')}</div></div>`;
@@ -2990,7 +2992,7 @@ function zipStore(files) { // ZIP sin compresión: [{ name, text }]
   return new Blob([...parts, ...cen, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cenLen), ...u32(off), ...u16(0)])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 function cmXlsx(kind = 'jugador') {
-  const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', k = CM[kind], L = 'ABCDEFG';
+  const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', k = CM[kind], L = 'ABCDEFGHIJ';
   const head = k.cols.map((c, i) => `<c r="${L[i]}1" t="inlineStr" s="1"><is><t>${esc(c)}</t></is></c>`).join('');
   return zipStore([
     { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
@@ -3051,18 +3053,24 @@ function cmPct(s) {
 }
 const nextPer = () => { const d = parse(today().slice(0, 7) + '-01'); return iso(new Date(d.getFullYear(), d.getMonth() + 1, 1)).slice(0, 7); };
 const perName = per => `${MESES[+per.slice(5) - 1]} ${per.slice(0, 4)}`;
+// Teléfono en formato de WhatsApp (+56912345678): acepta 9 1234 5678, 56 9 1234 5678 o +56 9 1234 5678.
+const waPhone = s => { let p = String(s || '').replace(/[\s\-().]/g, ''); if (/^9\d{8}$/.test(p)) p = '+56' + p; else if (/^569\d{8}$/.test(p)) p = '+' + p; return p; };
 // Email ya usado por una cuenta o por una invitación pendiente: cada cuenta necesita su propio email.
 const emailTaken = e => S.accounts.some(a => a.email === e) || S.invites.some(i => i.status === 'enviada' && i.email === e);
 function cmParse(rows, kind = 'jugador') {
-  const norm = s => normTxt(s).replace(/[^a-z]/g, ''), h = (rows[0] || []).map(norm), find = (keys, i) => { const k = h.findIndex(c => keys.some(x => c.includes(x))); return k >= 0 ? k : i; };
+  // Las columnas del apoderado dicen "apoderado": no se confunden con el email o el teléfono del deportista.
+  const norm = s => normTxt(s).replace(/[^a-z]/g, ''), h = (rows[0] || []).map(norm), isG = c => /apoderado|tutor/.test(c), find = (keys, i) => { const k = h.findIndex(c => !isG(c) && keys.some(x => c.includes(x))); return k >= 0 ? k : i; };
   const hasHead = h.some(c => c === 'nombre' || c === 'rut' || c === 'email'), ap = kind !== 'jugador';
   if (hasHead && !ap && !h.includes('rut')) throw new Error('Esta planilla no tiene la columna RUT. Para deportistas usa la planilla que se descarga en Deportistas.');
   if (hasHead && ap && h.includes('rut')) throw new Error(`Esta es la planilla de deportistas. Para ${CM[kind].many}, descarga la planilla de ${CM[kind].many}.`);
   const ix = ap ? [find(['nombre'], 0), -1, -1, find(['email', 'correo', 'mail'], 1), find(['telefono', 'celular', 'fono'], 2)] : [find(['nombre'], 0), find(['rut'], 1), find(['nacimiento', 'fecha'], 2), find(['email', 'correo', 'mail'], 3), find(['telefono', 'celular', 'fono'], 4)];
   // Deuda y descuento son opcionales: una planilla antigua con títulos y sin esas columnas se lee igual.
-  const opt = (keys, i) => hasHead ? h.findIndex(c => keys.some(x => c.includes(x))) : i, ixD = ap ? -1 : opt(['deuda', 'debe', 'saldo'], 5), ixP = ap ? -1 : opt(['descuento', 'dcto', 'beca'], 6);
-  const seen = new Set(), seenE = new Set(), hoy = today();
-  return rows.slice(hasHead ? 1 : 0).map((r, i) => ({ r, line: i + (hasHead ? 2 : 1) })).filter(x => x.r.some(Boolean)).slice(0, 1000).map(({ r, line }) => {
+  const opt = (keys, i, g = false) => hasHead ? h.findIndex(c => isG(c) === g && keys.some(x => c.includes(x))) : i, ixD = ap ? -1 : opt(['deuda', 'debe', 'saldo'], 8), ixP = ap ? -1 : opt(['descuento', 'dcto', 'beca'], 9);
+  const ixGN = ap ? -1 : hasHead ? h.findIndex(c => isG(c) && !/fono|telefono|celular|whatsapp|mail|correo|rut/.test(c)) : 5, ixGP = ap ? -1 : opt(['fono', 'telefono', 'celular', 'whatsapp'], 6, true), ixGE = ap ? -1 : opt(['email', 'correo', 'mail'], 7, true);
+  const seen = new Set(), seenE = new Set(), hoy = today(), cell = (r, k) => (k < 0 ? '' : r[k] || '').trim();
+  const data = rows.slice(hasHead ? 1 : 0).map((r, i) => ({ r, line: i + (hasHead ? 2 : 1) })).filter(x => x.r.some(Boolean)).slice(0, 1000);
+  const pMails = new Set(data.map(x => cell(x.r, ix[3]).toLowerCase()).filter(Boolean)), gMails = new Set(data.map(x => cell(x.r, ixGE).toLowerCase()).filter(Boolean));
+  return data.map(({ r, line }) => {
     const [name, rut, birthRaw, emailRaw, phoneRaw] = ix.map(k => (k < 0 ? '' : r[k] || '').trim()), birth = cmDate(birthRaw), phone = phoneRaw.replace(/[\s\-().]/g, ''), email = emailRaw.toLowerCase(), errs = [];
     if (!name) errs.push('Falta el nombre');
     if (!ap) {
@@ -3073,18 +3081,33 @@ function cmParse(rows, kind = 'jugador') {
     if (!email) { if (ap) errs.push('Falta el email'); }
     else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errs.push('Email inválido');
     else if (seenE.has(email)) errs.push('Email repetido en la planilla');
+    else if (gMails.has(email) && cell(r, ixGE).toLowerCase() !== email) errs.push('Ese email es del apoderado de otra fila');
     else if (emailTaken(email)) errs.push('Ese email ya tiene cuenta o invitación en My Club');
     if (email) seenE.add(email);
     if (!phone) { if (ap) errs.push('Falta el teléfono'); }
     else if (!/^\+?\d{8,12}$/.test(phone)) errs.push('Teléfono inválido');
+    // Apoderado: obligatorio bajo 14 años. Si ya es apoderado en My Club, queda vinculado al subir la planilla.
+    const gname = cell(r, ixGN), gemail = cell(r, ixGE).toLowerCase(), gphone = waPhone(cell(r, ixGP)); let g = null;
+    if (!ap && !gemail) { if (gname || gphone) errs.push('Falta el email del apoderado'); else if (birth && ageOf(birth) < 14) errs.push('Menor de 14 años: falta su apoderado (nombre y email)'); }
+    else if (!ap) {
+      const acc = S.accounts.find(a => a.email === gemail);
+      if (!gname) errs.push('Falta el nombre del apoderado');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(gemail)) errs.push('Email del apoderado inválido');
+      else if (gemail === email) errs.push('El deportista y su apoderado necesitan emails distintos');
+      else if (pMails.has(gemail)) errs.push('El email del apoderado es el de un deportista de la planilla');
+      else if (acc && acc.type !== 'apoderado') errs.push('El email del apoderado tiene otro tipo de cuenta en My Club');
+      else if (!acc && S.invites.some(i => i.email === gemail && IV_OPEN.includes(i.status) && !(i.kind === 'apoderado' && i.clubId === cid()))) errs.push('El email del apoderado ya tiene una invitación pendiente');
+      if (gphone && !/^\+\d{10,15}$/.test(gphone)) errs.push('Fono del apoderado inválido (usa +56 9 1234 5678)');
+      g = { name: gname, email: gemail, phone: gphone, linked: !!acc && acc.type === 'apoderado' };
+    }
     const debt = ixD < 0 ? 0 : cmMoney(r[ixD]), pct = ixP < 0 ? 0 : cmPct(r[ixP]);
     if (Number.isNaN(debt) || debt > 999999999) errs.push('Deuda inválida (escribe solo el monto, por ejemplo 45000)');
     if (Number.isNaN(pct) || pct > 100) errs.push('Descuento inválido (de 0 a 100)');
-    return { line, name, rut, birth, email, phone: /^9\d{8}$/.test(phone) ? '+56' + phone : phone, debt: debt || 0, pct: pct || 0, errs };
+    return { line, name, rut, birth, email, phone: waPhone(phone), g, debt: debt || 0, pct: pct || 0, errs };
   });
 }
-A.cmSheet = () => sheet('Carga masiva', `<p class="center muted small" style="margin:-8px 0 12px">¿A quiénes vas a cargar?</p>` + list([li({ ic: 'user', color: 'green', title: 'Deportistas', sub: 'Nombre, RUT, fecha de nacimiento, email, teléfono, deuda y % de descuento', on: "A.cmKindSheet('jugador')" }), li({ ic: 'users', color: 'orange', title: 'Apoderados', sub: 'Solo nombre, email y teléfono', on: "A.cmKindSheet('apoderado')" }), li({ ic: 'clipboard', color: 'purple', title: 'Entrenadores', sub: 'Solo nombre, email y teléfono', on: "A.cmKindSheet('entrenador')" })]));
-A.cmKindSheet = kind => { _cmKind = kind; const ap = kind !== 'jugador'; sheet(`Carga masiva de ${CM[kind].many}`, `<p class="center muted small" style="margin:0 0 16px">Descarga la planilla, completa una fila por ${CM[kind].one} con ${ap ? 'nombre, email y teléfono' : 'nombre, RUT, fecha de nacimiento (dd-mm-aaaa), email y teléfono'}, y súbela. Cada uno recibirá un correo para crear su clave y confirmar su vinculación con el club.${ap ? ` El resto de su ficha la completa cada ${CM[kind].one} al entrar.` : ` Si debe algo al club a la fecha, anota el monto en <b>Deuda</b>, y en <b>% Descuento</b> el descuento de su mensualidad. Su mensualidad se cobra desde ${perName(nextPer())}.`}</p>${btn('DESCARGAR PLANILLA', `A.cmTpl('${kind}')`, 's2', 'download')}<label class="btn mt8" style="cursor:pointer">${icon('upload', 20)}SUBIR PLANILLA<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden onchange="A.cmFile(this)"></label>`); };
+A.cmSheet = () => sheet('Carga masiva', `<p class="center muted small" style="margin:-8px 0 12px">¿A quiénes vas a cargar?</p>` + list([li({ ic: 'user', color: 'green', title: 'Deportistas', sub: 'Nombre, RUT, fecha de nacimiento, email, teléfono, apoderado, deuda y % de descuento', on: "A.cmKindSheet('jugador')" }), li({ ic: 'users', color: 'orange', title: 'Apoderados', sub: 'Solo nombre, email y teléfono', on: "A.cmKindSheet('apoderado')" }), li({ ic: 'clipboard', color: 'purple', title: 'Entrenadores', sub: 'Solo nombre, email y teléfono', on: "A.cmKindSheet('entrenador')" })]));
+A.cmKindSheet = kind => { _cmKind = kind; const ap = kind !== 'jugador'; sheet(`Carga masiva de ${CM[kind].many}`, `<p class="center muted small" style="margin:0 0 16px">Descarga la planilla, completa una fila por ${CM[kind].one} con ${ap ? 'nombre, email y teléfono' : 'nombre, RUT, fecha de nacimiento (dd-mm-aaaa), email, teléfono y los datos de su apoderado: nombre, fono de WhatsApp (+56 9 1234 5678) y email'}, y súbela. ${ap ? 'Cada uno recibirá' : '<b>El apoderado es obligatorio para menores de 14 años</b>. Cada deportista y cada apoderado con email recibirá'} un correo para crear su clave y entrar con su email.${ap ? ` El resto de su ficha la completa cada ${CM[kind].one} al entrar.` : ` Lo que dejes en blanco lo completa cada uno al entrar. Si debe algo al club a la fecha, anota el monto en <b>Deuda</b>, y en <b>% Descuento</b> el descuento de su mensualidad. Su mensualidad se cobra desde ${perName(nextPer())}.`}</p>${btn('DESCARGAR PLANILLA', `A.cmTpl('${kind}')`, 's2', 'download')}<label class="btn mt8" style="cursor:pointer">${icon('upload', 20)}SUBIR PLANILLA<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden onchange="A.cmFile(this)"></label>`); };
 A.cmTpl = (kind = 'jugador') => { downloadBlob(CM[kind].file, cmXlsx(kind)); closeSheet(); toast('Planilla descargada'); };
 A.cmFile = async inp => {
   const f = inp.files[0], kind = _cmKind; if (!f) return;
@@ -3097,6 +3120,22 @@ A.cmFile = async inp => {
 const newPlayer = r => { const id = uid('p'); S.players.push({ id, first: r.name.split(' ')[0], name: r.name, sex: '', birth: r.birth, rut: normRut(r.rut), email: r.email, phone: r.phone, position: '' }); return id; };
 const newGuardian = (r, clubId) => { const id = uid('g'); S.guardians.push({ id, name: r.name, rut: '', email: r.email, phone: r.phone, kids: [], clubs: [], invitedBy: clubId }); return id; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// Apoderado de una fila: uno por email (los hermanos lo comparten), o el apoderado que ya tiene cuenta. Devuelve su invitación nueva.
+function cmGuardian(r, pid, clubId, made) {
+  if (!r.g) return null;
+  const e = r.g.email, acc = S.accounts.find(a => a.email === e && a.type === 'apoderado');
+  let g = acc ? guardian(acc.refId) : made[e] || S.guardians.find(x => x.email === e && !S.accounts.some(a => a.refId === x.id)), iv = null;
+  if (!g) { g = guardian(newGuardian(r.g, clubId)); iv = sendInvite('apoderado', g.id, clubId, null, r.g); }
+  made[e] = g;
+  if (!g.kids.some(k => k.playerId === pid)) g.kids.push({ playerId: pid, rel: 'Apoderado' });
+  if (acc) notify('apoderado', `${club(clubId).short} te registró como apoderado de ${player(pid).name}. Si no corresponde, quita el vínculo en Mis pupilos.`, '/a/pupilos', clubId);
+  return iv;
+}
+// Quiénes reciben correo en una carga de deportistas: deportistas con email y apoderados nuevos (uno por email).
+const cmMailTxt = (okR, mail) => {
+  const gs = new Set(okR.filter(r => r.g && !r.g.linked).map(r => r.g.email)).size, gl = new Set(okR.filter(r => r.g && r.g.linked).map(r => r.g.email)).size;
+  return `${[mail && plural(mail, 'deportista', 'deportistas'), gs && plural(gs, 'apoderado', 'apoderados')].filter(Boolean).join(' y ') || 'Nadie'} ${mail + gs === 1 ? 'recibirá' : 'recibirán'} un correo para crear su clave y entrar con su email.${gs ? ' Cada apoderado queda vinculado con sus pupilos al activar su cuenta.' : ''}${gl ? ` ${plural(gl, 'apoderado ya tiene', 'apoderados ya tienen')} cuenta en My Club: ${gl === 1 ? 'queda vinculado' : 'quedan vinculados'} al subir la planilla.` : ''}`;
+};
 // Deporte y categoría elegidos al importar: la categoría define la mensualidad y, si se elige, también el deporte.
 const cmTarget = () => { const tm = val('cm-team'), t = tm && team(tm); return { sp: t ? t.sport : val('cm-sport'), tid: t ? t.id : null }; };
 // Deuda a la fecha de la carga (cobro pendiente con pago parcial) y regla de mensualidad desde el mes siguiente.
@@ -3107,9 +3146,9 @@ function cmMoneyRows(id, clubId, teamId, r) {
 }
 A.cmImport = () => {
   if (!_cm) return; const kind = _cm.kind || 'jugador', { sp, tid } = cmTarget(), ok = _cm.rows.filter(r => !r.errs.length); if (kind === 'jugador' && !sp) return toast('Elige el deporte', 'warn');
-  let sent = 0;
+  let sent = 0; const made = {};
   ok.forEach(r => {
-    if (kind === 'jugador') { const id = newPlayer(r); S.memberships.push({ id: uid('m'), playerId: id, clubId: cid(), sport: sp, teamId: tid, status: 'habil', since: today(), until: null, federated: false }); cmMoneyRows(id, cid(), tid, r); if (sendInvite('jugador', id, cid(), sp, r)) sent++; }
+    if (kind === 'jugador') { const id = newPlayer(r); S.memberships.push({ id: uid('m'), playerId: id, clubId: cid(), sport: sp, teamId: tid, status: 'habil', since: today(), until: null, federated: false }); cmMoneyRows(id, cid(), tid, r); if (sendInvite('jugador', id, cid(), sp, r)) sent++; if (cmGuardian(r, id, cid(), made)) sent++; }
     else if (sendInvite(kind, kind === 'apoderado' ? newGuardian(r, cid()) : 'iv_' + uid('e'), cid(), null, r)) sent++;
   });
   _cm = null; NAV.length = 0; replaceTo(CM_BACK[kind]);
@@ -3122,18 +3161,18 @@ A.addSheet = kind => kind === 'jugador' ? A.addPlayerSheet('club') : A.addContac
 A.addSocioSheet = ctx => sheet('Agregar socio', `<p class="center muted small" style="margin:-8px 0 12px">¿Qué tipo de socio quieres agregar?</p>` + list([li({ ic: 'user', color: 'green', title: 'Deportista', sub: 'Nombre, RUT, fecha de nacimiento, email y teléfono', on: `A.addPlayerSheet('${ctx}')` }), li({ ic: 'users', color: 'orange', title: 'Apoderado', sub: 'Nombre, email y teléfono. El resto lo completa el apoderado', on: `A.addContactSheet('apoderado','${ctx}')` })]));
 A.addPlayerSheet = ctx => {
   const sports = ctx === 'club' ? club(cid()).sports : [], t = ctx === 'coach' ? curTeam() : null;
-  sheet('Agregar deportista', `<p class="center muted small" style="margin:-8px 0 12px">${t ? `Se agrega a ${esc(t.name)}. ` : ''}Si tiene email, le llegará un correo para crear su clave y confirmar su vinculación con el club.</p>${inp('pl-name', 'Nombre', 'autocomplete="off" autocapitalize="words" placeholder="Nombre y apellidos"')}${inp('pl-rut', 'RUT', 'autocomplete="off" placeholder="12.345.678-9"')}${inp('pl-birth', 'Fecha de nacimiento', `type="date" max="${today()}"`)}${inp('pl-email', 'Email', 'type="email" inputmode="email" autocomplete="off" autocapitalize="off"')}${inp('pl-phone', 'Teléfono', 'type="tel" inputmode="tel" autocomplete="off" placeholder="+56 9 1234 5678"')}${ctx === 'club' ? select('pl-sport', 'Deporte', sports.length === 1 ? sports : [['', 'Elige el deporte'], ...sports.map(s => [s, s])], sports.length === 1 ? sports[0] : '') : ''}<div class="err" id="pl-err"></div>${btn('AGREGAR DEPORTISTA', `A.addPlayer('${ctx}')`, 'ok', 'check')}`);
+  sheet('Agregar deportista', `<p class="center muted small" style="margin:-8px 0 12px">${t ? `Se agrega a ${esc(t.name)}. ` : ''}El deportista y su apoderado, si tienen email, recibirán un correo para crear su clave y entrar.</p>${inp('pl-name', 'Nombre', 'autocomplete="off" autocapitalize="words" placeholder="Nombre y apellidos"')}${inp('pl-rut', 'RUT', 'autocomplete="off" placeholder="12.345.678-9"')}${inp('pl-birth', 'Fecha de nacimiento', `type="date" max="${today()}"`)}${inp('pl-email', 'Email', 'type="email" inputmode="email" autocomplete="off" autocapitalize="off"')}${inp('pl-phone', 'Teléfono', 'type="tel" inputmode="tel" autocomplete="off" placeholder="+56 9 1234 5678"')}<div class="b small mt12" style="margin-bottom:6px">Apoderado <span class="muted" style="font-weight:400">· obligatorio si es menor de 14 años</span></div>${inp('pl-gname', 'Nombre del apoderado', 'autocomplete="off" autocapitalize="words" placeholder="Nombre y apellidos"')}${inp('pl-gphone', 'Fono apoderado (WhatsApp)', 'type="tel" inputmode="tel" autocomplete="off" placeholder="+56 9 1234 5678"')}${inp('pl-gemail', 'Email del apoderado', 'type="email" inputmode="email" autocomplete="off" autocapitalize="off"')}${ctx === 'club' ? select('pl-sport', 'Deporte', sports.length === 1 ? sports : [['', 'Elige el deporte'], ...sports.map(s => [s, s])], sports.length === 1 ? sports[0] : '') : ''}<div class="err" id="pl-err"></div>${btn('AGREGAR DEPORTISTA', `A.addPlayer('${ctx}')`, 'ok', 'check')}`);
 };
 A.addPlayer = ctx => {
-  const r = cmParse([CM_COLS, ['pl-name', 'pl-rut', 'pl-birth', 'pl-email', 'pl-phone'].map(val)])[0], err = m => { $('#pl-err').textContent = m; };
+  const r = cmParse([CM_COLS, ['pl-name', 'pl-rut', 'pl-birth', 'pl-email', 'pl-phone', 'pl-gname', 'pl-gphone', 'pl-gemail'].map(val)])[0], err = m => { $('#pl-err').textContent = m; };
   if (!r) return err('Completa nombre, RUT y fecha de nacimiento.');
   if (r.errs.length) return err(r.errs.join('. ') + '.');
   let clubId, sport, teamId = null;
   if (ctx === 'coach') { const t = curTeam(); clubId = t.clubId; sport = t.sport; teamId = t.id; }
   else { clubId = cid(); sport = val('pl-sport'); if (!sport) return err('Elige el deporte.'); }
   const id = newPlayer(r); S.memberships.push({ id: uid('m'), playerId: id, clubId, sport, teamId, status: 'habil', since: today(), until: null, federated: false });
-  const iv = sendInvite('jugador', id, clubId, sport, r);
-  closeSheet(); commit(`${r.name} agregado${iv ? ' · invitación enviada' : ''}${DEMO_LOCAL()}`); if (iv) setTimeout(() => inviteSent(iv), 350);
+  const iv = sendInvite('jugador', id, clubId, sport, r), gi = cmGuardian(r, id, clubId, {}), n = (iv ? 1 : 0) + (gi ? 1 : 0);
+  closeSheet(); commit(`${r.name} agregado${n ? ` · ${plural(n, 'invitación enviada', 'invitaciones enviadas')}` : ''}${DEMO_LOCAL()}`); if (iv || gi) setTimeout(() => inviteSent(iv || gi), 350);
 };
 // Apoderado o entrenador: solo nombre, email y teléfono; el resto de la ficha lo completa al activar su cuenta.
 const CONTACT_TXT = { apoderado: 'El resto de su ficha la completa al entrar, y desde su cuenta vincula a sus hijos.', entrenador: 'El resto de su ficha la completa al entrar. Luego lo asignas a un deporte o categoría.' };
@@ -3151,8 +3190,8 @@ route('/d/carga', {
     const k = _cm.kind || 'jugador', ap = k !== 'jugador', c = _cm.rows, okR = c.filter(r => !r.errs.length), ok = okR.length, mail = okR.filter(r => r.email).length, sports = club(cid()).sports;
     const debt = sum(okR, r => r.debt || 0), nDebt = okR.filter(r => r.debt > 0).length, nPct = okR.filter(r => r.pct > 0).length, ts = S.teams.filter(t => t.clubId === cid());
     return `<p class="small muted" style="margin:0 0 10px">${esc(_cm.file)} · ${CM[k].hoja}</p><div class="kpis">${kpi('Válidos', ok, 'atext')}${kpi('Con errores', c.length - ok, c.length - ok ? 'dtext' : '')}</div>` +
-      list(c.map(r => li({ ic: r.errs.length ? 'alert' : 'check', color: r.errs.length ? 'red' : 'green', title: esc(r.name || `Fila ${r.line}`), sub: r.errs.length ? `Fila ${r.line}: ${esc(r.errs.join(', '))}` : (ap ? [esc(r.email), esc(r.phone)] : [esc(r.rut), r.birth ? fDateY(r.birth) : '', esc(r.email) || 'sin email: no recibe invitación', esc(r.phone), r.pct ? `${r.pct}% de descuento` : '']).filter(Boolean).join(' · '), right: r.debt && !r.errs.length ? `<div style="text-align:right;flex-shrink:0"><b style="color:var(--dtext)">${clp(r.debt)}</b><div class="small muted">deuda</div></div>` : '', chev: false }))) +
-      (ok ? `<div class="card mt12">${note(`${mail === ok ? (ok === 1 ? 'Recibirá' : `Los ${ok} recibirán`) : `${mail} de ${ok} tienen email y recibirán`} un correo para crear su clave y confirmar su vinculación con el club.`, '', 'mail')}${ap ? '' : (nDebt || nPct ? `<div class="kpis">${kpi('Deuda cargada', clp(debt), debt ? 'dtext' : '')}${kpi('Con descuento', nPct)}</div>` : '') + note(`${nDebt ? `${plural(nDebt, 'deuda queda', 'deudas quedan')} como cobro pendiente con fecha de hoy. ` : ''}La mensualidad se cobra desde ${perName(nextPer())}${nPct ? ', con su descuento,' : ''} a quienes estén en una categoría con mensualidad.`, '', 'money') + select('cm-sport', 'Deporte', sports.length === 1 ? sports : [['', 'Elige el deporte'], ...sports.map(s => [s, s])], sports.length === 1 ? sports[0] : '') + (ts.length ? select('cm-team', 'Categoría (opcional)', [['', 'Sin categoría por ahora'], ...ts.map(t => [t.id, `${t.sport} · ${t.name}${t.mensualidad ? ' · ' + clp(t.mensualidad) + ' al mes' : ''}`])], '') : '')}${btn(`AGREGAR ${ok} ${CM[k].one.toUpperCase()}${ok === 1 ? '' : 'S'}`, 'A.cmImport()', 'ok', 'check')}</div>` : note('Ninguna fila es válida. Corrige la planilla y vuelve a subirla.', 'warn', 'alert')) +
+      list(c.map(r => li({ ic: r.errs.length ? 'alert' : 'check', color: r.errs.length ? 'red' : 'green', title: esc(r.name || `Fila ${r.line}`), sub: r.errs.length ? `Fila ${r.line}: ${esc(r.errs.join(', '))}` : (ap ? [esc(r.email), esc(r.phone)] : [esc(r.rut), r.birth ? fDateY(r.birth) : '', esc(r.email) || (r.g ? 'sin email: entra su apoderado' : 'sin email: no recibe invitación'), esc(r.phone), r.pct ? `${r.pct}% de descuento` : '']).filter(Boolean).join(' · ') + (ap ? '' : `<br>${r.g ? `Apoderado: ${esc(r.g.name)} · ${esc(r.g.email)}${r.g.phone ? ' · ' + esc(r.g.phone) : ''}${r.g.linked ? ' · ya tiene cuenta' : ''}` : 'Sin apoderado'}`), right: r.debt && !r.errs.length ? `<div style="text-align:right;flex-shrink:0"><b style="color:var(--dtext)">${clp(r.debt)}</b><div class="small muted">deuda</div></div>` : '', chev: false }))) +
+      (ok ? `<div class="card mt12">${note(ap ? `${mail === ok ? (ok === 1 ? 'Recibirá' : `Los ${ok} recibirán`) : `${mail} de ${ok} tienen email y recibirán`} un correo para crear su clave y confirmar su vinculación con el club.` : cmMailTxt(okR, mail), '', 'mail')}${ap ? '' : (nDebt || nPct ? `<div class="kpis">${kpi('Deuda cargada', clp(debt), debt ? 'dtext' : '')}${kpi('Con descuento', nPct)}</div>` : '') + note(`${nDebt ? `${plural(nDebt, 'deuda queda', 'deudas quedan')} como cobro pendiente con fecha de hoy. ` : ''}La mensualidad se cobra desde ${perName(nextPer())}${nPct ? ', con su descuento,' : ''} a quienes estén en una categoría con mensualidad.`, '', 'money') + select('cm-sport', 'Deporte', sports.length === 1 ? sports : [['', 'Elige el deporte'], ...sports.map(s => [s, s])], sports.length === 1 ? sports[0] : '') + (ts.length ? select('cm-team', 'Categoría (opcional)', [['', 'Sin categoría por ahora'], ...ts.map(t => [t.id, `${t.sport} · ${t.name}${t.mensualidad ? ' · ' + clp(t.mensualidad) + ' al mes' : ''}`])], '') : '')}${btn(`AGREGAR ${ok} ${CM[k].one.toUpperCase()}${ok === 1 ? '' : 'S'}`, 'A.cmImport()', 'ok', 'check')}</div>` : note('Ninguna fila es válida. Corrige la planilla y vuelve a subirla.', 'warn', 'alert')) +
       `<div class="mt8">${btn('Subir otra planilla', `A.cmKindSheet('${k}')`, 's2', 'upload')}</div>`;
   }
 });
@@ -3191,7 +3230,7 @@ A.inviteResend = id => { const iv = S.invites.find(x => x.id === id); if (!iv ||
 
 // Pantalla de activación, la misma en el demo y en modo real. d: { club, kind, sport, name, email, rut, birth }
 const actPage = (d, ok, no, extra = '') => {
-  const c = d.club, rows = [['Nombre', esc(d.name)], d.rut && ['RUT', esc(d.rut)], d.birth && ['Fecha de nacimiento', fDateY(d.birth)], ['Email', esc(d.email)]].filter(Boolean);
+  const c = d.club, rows = [['Nombre', esc(d.name)], d.rut && ['RUT', esc(d.rut)], d.birth && ['Fecha de nacimiento', fDateY(d.birth)], ['Email', esc(d.email)], d.kids && d.kids.length && ['Apoderado de', esc(d.kids.join(', '))]].filter(Boolean);
   return `<div class="card center"><div style="display:flex;justify-content:center">${clubLogo(c, 56)}</div><h3 class="mt8">${esc(c.name)}</h3><p class="small muted" style="margin:4px 0 0">te inscribió como <b>${ivWho(d)}</b></p></div>` +
     `<div class="card">${rows.map(([k, v]) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span class="small muted">${k}</span><span class="small b">${v}</span></div>`).join('')}</div>` + extra +
     `<div class="card">${d.kind !== 'jugador' ? inp('iv-rut', 'Tu RUT', 'autocomplete="off" placeholder="12.345.678-9"', 'Completa tu ficha: el club solo nos dio tu nombre, email y teléfono.') : ''}${inp('iv-pw', 'Crea tu clave', 'type="password" autocomplete="new-password"', d.local ? 'Prototipo: usa una clave de prueba, nunca una real.' : 'Mínimo 8 caracteres.')}${inp('iv-pw2', 'Repite tu clave', 'type="password" autocomplete="new-password"')}<label class="check"><input type="checkbox" id="iv-ok"><span class="small">Confirmo que soy ${ivWho(d)} de ${esc(c.short)} y acepto vincularme al club</span></label><label class="check"><input type="checkbox" id="iv-legal"><span class="small">Acepto los <a href="#/legal/terminos">Términos de uso</a> y la <a href="#/legal/privacidad">Política de privacidad</a></span></label><div class="err" id="iv-err"></div></div>` +
@@ -3207,7 +3246,7 @@ const actForm = (d, minPw) => {
   if (!$('#iv-legal').checked) return err('Debes aceptar los Términos de uso y la Política de privacidad.');
   return { pw, rut: rut ? normRut(rut) : '' };
 };
-const ivData = iv => { const pl = iv.kind === 'jugador' ? player(iv.refId) : null; return { club: club(iv.clubId), kind: iv.kind, sport: iv.sport, name: iv.name, email: iv.email, rut: pl && pl.rut, birth: pl && pl.birth, local: true }; };
+const ivData = iv => { const pl = iv.kind === 'jugador' ? player(iv.refId) : null, g = iv.kind === 'apoderado' ? guardian(iv.refId) : null; return { club: club(iv.clubId), kind: iv.kind, sport: iv.sport, name: iv.name, email: iv.email, rut: pl && pl.rut, birth: pl && pl.birth, kids: g ? g.kids.map(k => (player(k.playerId) || {}).name).filter(Boolean) : [], local: true }; };
 route('/invitacion/:token', {
   public: true, noTabs: true, title: 'Activar mi cuenta', render: p => {
     const iv = S.invites.find(x => x.token === p.token);
@@ -3271,7 +3310,7 @@ A.activarSalir = () => { SB.keep(null); _act = null; NAV.length = 0; replaceTo('
 // Inscribe en la base y envía las invitaciones. Devuelve las invitaciones creadas (ya con su estado).
 async function realAdd(kind, clubId, sport, teamId, rows) {
   await _syncing;
-  const r = await SB.rpc('club_add_members', { p_club: clubId, p_kind: kind, p_sport: sport || null, p_team: teamId || null, p_rows: rows.map(x => ({ name: x.name, rut: x.rut ? normRut(x.rut) : null, birth: x.birth || null, email: x.email || null, phone: x.phone || null, ...(x.fromNext ? { debt: x.debt || 0, pct: x.pct || 0, fromNext: true } : {}) })) })
+  const r = await SB.rpc('club_add_members', { p_club: clubId, p_kind: kind, p_sport: sport || null, p_team: teamId || null, p_rows: rows.map(x => ({ name: x.name, rut: x.rut ? normRut(x.rut) : null, birth: x.birth || null, email: x.email || null, phone: x.phone || null, ...(x.g ? { gname: x.g.name, gemail: x.g.email, gphone: x.g.phone || null } : {}), ...(x.fromNext ? { debt: x.debt || 0, pct: x.pct || 0, fromNext: true } : {}) })) })
     .catch(e => { throw e.code === 'PGRST202' || e.status === 404 ? new Error('La inscripción de socios aún no está activada en el servidor.') : e; });
   let failed = 0;
   if (r.invites.length) { try { failed = (await SB.fn('invitar-socios', { ids: r.invites })).failed.length; } catch (e) { failed = r.invites.length; toast(e.message, 'bad'); } }
@@ -3288,9 +3327,9 @@ const minorBlock = () => {
 
 // --- Apoderados y entrenadores del club ---
 let _apod = null;
-const apodRows = l => l.length ? list(l.map(g => li({ ic: 'users', color: 'orange', title: esc(g.name), sub: [g.kids.length ? 'Apoderado de ' + g.kids.map(esc).join(', ') : g.iv ? IV_TXT[g.iv.status] + (g.iv.status === 'aceptada' ? ' · aún sin pupilos' : '') : 'Vinculado al club', esc(g.email || ''), esc(g.phone || '')].filter(Boolean).join(' · '), on: g.iv ? `A.inviteSheet('${g.iv.id}')` : '', chev: !!g.iv }))) : empty('users', 'Sin apoderados', 'Aparecerán aquí cuando los deportistas del club tengan apoderado.');
+const apodRows = l => l.length ? list(l.map(g => li({ ic: 'users', color: 'orange', title: esc(g.name), sub: [g.kids.length ? 'Apoderado de ' + g.kids.map(esc).join(', ') : '', g.iv && (g.iv.status !== 'aceptada' || !g.kids.length) ? IV_TXT[g.iv.status] + (g.iv.status === 'aceptada' ? ' · aún sin pupilos' : '') : '', !g.kids.length && !g.iv ? 'Vinculado al club' : '', esc(g.email || ''), esc(g.phone || '')].filter(Boolean).join(' · '), on: g.iv ? `A.inviteSheet('${g.iv.id}')` : '', chev: !!g.iv }))) : empty('users', 'Sin apoderados', 'Aparecerán aquí cuando los deportistas del club tengan apoderado.');
 const apodDemo = () => { const c = cid(), ids = clubMembers(c).map(m => m.playerId); return S.guardians.map(g => ({ name: g.name, email: g.email, phone: g.phone, iv: ivFor('apoderado', g.id, c), mine: (g.clubs || []).includes(c), kids: g.kids.filter(k => ids.includes(k.playerId)).map(k => player(k.playerId).name) })).filter(g => g.kids.length || g.mine || (g.iv && g.iv.status !== 'rechazada')); };
-const apodReal = () => [...(_apod || []), ...S.invites.filter(i => i.kind === 'apoderado' && i.clubId === cid() && IV_OPEN.includes(i.status)).map(i => ({ name: i.name, email: i.email, phone: i.phone, kids: [], iv: i }))];
+const apodReal = () => [...(_apod || []), ...S.invites.filter(i => i.kind === 'apoderado' && i.clubId === cid() && IV_OPEN.includes(i.status)).map(i => ({ name: i.name, email: i.email, phone: i.phone, kids: (i.playerIds || []).map(id => (player(id) || {}).name).filter(Boolean), iv: i }))];
 route('/d/apoderados', {
   title: 'Apoderados', roles: ['directivo'],
   render: () => socioBtns('apoderado') + `<div id="ap-box">${S.session.real ? (_apod ? apodRows(apodReal()) : '<p class="center muted small">Cargando…</p>') : apodRows(apodDemo())}</div>`,
@@ -3689,7 +3728,7 @@ A.deleteDo = () => { const a = acct(); if (a.pass !== hash(val('del-pw'))) { $('
 
 // --- Apoderados de deportistas con cuenta propia: el vínculo lo debe aceptar el deportista ---
 // Ley 21.719, art. 16 quáter: bajo 14 años se requiere consentimiento de padres o representantes.
-const needsGuardian = () => { const a = acct(); return !!a && a.type === 'jugador' && ageOf(player(a.refId).birth) < 14 && !myGuardianLinks().some(l => l.status === 'aceptada'); };
+const needsGuardian = () => { const a = acct(); return !!a && a.type === 'jugador' && ageOf(player(a.refId).birth) < 14 && !myGuardianLinks().some(l => l.status === 'aceptada') && !S.guardians.some(g => g.kids.some(k => k.playerId === a.refId)); };
 const isMinorAcc = () => { const a = acct(); return !!a && a.type === 'jugador' && ageOf(player(a.refId).birth) < 18; };
 const myGuardianLinks = () => { const a = acct(); return S.guardianLinks.filter(l => l.status !== 'rechazada' && (a.type === 'apoderado' ? l.guardianCode === a.id : l.code === a.id)); };
 function acceptGuardian(l) { const g = guardian(S.accounts.find(a => a.id === l.guardianCode).refId); if (!g.kids.some(k => k.playerId === l.playerId)) g.kids.push({ playerId: l.playerId, rel: l.rel }); }
@@ -3816,7 +3855,7 @@ function hydrate(d, ui) {
   s.linkRequests = d.links.map(l => ({ id: l.id, accountId: pubId(l.account_id), clubId: l.club_id, date: day(l.created_at), status: l.status, resolvedAt: day(l.resolved_at) }));
   const a = s.accounts.find(x => x.uid === uid_), accepted = s.linkRequests.filter(l => l.accountId === a.id && l.status === 'aceptada').map(l => l.clubId);
   s.guardianLinks = (d.guardian_links || []).map(l => ({ ...l, date: day(l.date) }));
-  s.invites = (d.invites || []).map(i => ({ id: i.id, kind: i.kind, refId: i.player_id || 'iv_' + i.id, clubId: i.club_id, sport: i.sport, email: i.email, name: i.name, phone: i.phone || '', status: i.status, error: i.error, date: day(i.sent_at || i.created_at), done: day(i.resolved_at), sent: i.sent_count }));
+  s.invites = (d.invites || []).map(i => ({ id: i.id, kind: i.kind, refId: i.player_id || 'iv_' + i.id, clubId: i.club_id, sport: i.sport, email: i.email, name: i.name, phone: i.phone || '', status: i.status, error: i.error, date: day(i.sent_at || i.created_at), done: day(i.resolved_at), sent: i.sent_count, playerIds: i.player_ids || [] }));
   s.notifs = d.notifications.map(n => ({ id: n.id, to: r, text: n.text, date: day(n.created_at), read: n.read, href: n.href, clubId: null }));
   if (type === 'jugador') a.refId = (s.players.find(p => p.accountId === uid_) || {}).id;
   if (type === 'apoderado') { a.refId = 'g_' + a.id; s.guardians = [{ id: a.refId, name: a.name, rut: a.rut, email: a.email, clubs: accepted, kids: [...s.players.filter(p => p.guardianId === uid_).map(p => ({ playerId: p.id, rel: p.rel || 'Apoderado' })), ...s.guardianLinks.filter(l => l.status === 'aceptada' && l.playerId).map(l => ({ playerId: l.playerId, rel: l.rel }))] }]; }
@@ -4082,11 +4121,11 @@ function realHome() {
 
 // --- Socios inscritos por el club (modo real): ver realAdd en la sección de invitaciones ---
 real('addPlayer', async ctx => {
-  const r = cmParse([CM_COLS, ['pl-name', 'pl-rut', 'pl-birth', 'pl-email', 'pl-phone'].map(val)])[0], err = m => { $('#pl-err').textContent = m; };
+  const r = cmParse([CM_COLS, ['pl-name', 'pl-rut', 'pl-birth', 'pl-email', 'pl-phone', 'pl-gname', 'pl-gphone', 'pl-gemail'].map(val)])[0], err = m => { $('#pl-err').textContent = m; };
   if (!r) return err('Completa nombre, RUT y fecha de nacimiento.');
   if (r.errs.length) return err(r.errs.join('. ') + '.');
   const t = ctx === 'coach' ? curTeam() : null, sport = t ? t.sport : val('pl-sport'); if (!sport) return err('Elige el deporte.');
-  try { const x = await realAdd('jugador', t ? t.clubId : cid(), sport, t && t.id, [r]); closeSheet(); toast(`${r.name} agregado`); if (x.ivs[0]) setTimeout(() => inviteSent(x.ivs[0]), 350); }
+  try { const x = await realAdd('jugador', t ? t.clubId : cid(), sport, t && t.id, [r]); closeSheet(); toast(`${r.name} agregado${x.ivs.length > 1 ? ` · ${x.ivs.length - x.failed} invitaciones enviadas` : ''}`); if (x.ivs[0]) setTimeout(() => inviteSent(x.ivs[0]), 350); }
   catch (e) { err(e.message.replace(/^Fila 1: /, '')); }
 });
 real('addContact', async (kind, ctx) => {
