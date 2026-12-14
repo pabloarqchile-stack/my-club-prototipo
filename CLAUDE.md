@@ -5,7 +5,7 @@ Prototipo navegable e interactivo de **My Club**, app para administrar clubes de
 federaciones de Chile (todos los deportes). Sirve para visualizar y validar el producto. El **modo demo** usa datos de ejemplo
 en `localStorage` (clave `myclub-demo-v1`, versión de estado 3). El **modo real** usa Supabase (ver abajo).
 
-**Publicación:** GitHub Pages en https://demo.app-myclub.cl/ (la página web está en https://app-myclub.cl/, repo `my-club-web`).
+**Publicación:** GitHub Pages en https://demo.app-myclub.cl/ y en https://app-myclub.cl/app/ (la página web está en https://app-myclub.cl/, repo `my-club-web`, y sus botones INGRESAR y Probar la demo abren /app/). Cada vez que se sube la app, copiarla también a la web con `tools/publicar_web.sh <copia de my-club-web>` y subir la carpeta `app/` de ese repo; si no, app-myclub.cl/app queda con la versión anterior.
 El archivo `CNAME` conecta ese dominio: no borrarlo. Hacer `git pull` antes de cada push. El enlace `?demo=1` de la página web
 abre el ingreso con demo / demo ya escritos.
 
