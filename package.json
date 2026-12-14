@@ -4,7 +4,7 @@
   "private": true,
   "description": "My Club para iOS y Android con Capacitor",
   "scripts": {
-    "web": "rm -rf www && mkdir www && cp -R index.html manifest.webmanifest sw.js icons i18n www/",
+    "web": "rm -rf www && mkdir www && cp -R index.html config.js manifest.webmanifest sw.js icons i18n www/",
     "ios": "npm run web && npx cap sync ios && npx cap open ios",
     "android": "npm run web && npx cap sync android && npx cap open android"
   },
