@@ -154,7 +154,7 @@ class Telefono:
     """Un dispositivo: contexto de navegador propio, sin nada compartido."""
 
     def __init__(self, br, errores):
-        self.ctx = br.new_context(viewport={'width': 390, 'height': 844}, service_workers='block')
+        self.ctx = br.new_context(locale='es-CL', viewport={'width': 390, 'height': 844}, service_workers='block')
         self.ctx.route('**/config.js', lambda r: r.fulfill(
             content_type='text/javascript', body=f"window.MYCLUB_CONFIG = {{ url: 'http://127.0.0.1:{API}', key: 'clave-publica' }};"))
         self.p = self.ctx.new_page()

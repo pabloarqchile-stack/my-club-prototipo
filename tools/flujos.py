@@ -6,7 +6,7 @@ errs=[]; log=[]
 def ok(c,m): log.append(('OK ' if c else 'FALLA ')+m)
 with sync_playwright() as p:
     b=p.chromium.launch()
-    c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True,service_workers='block')
+    c=b.new_context(locale='es-CL', viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True,service_workers='block')
     g=c.new_page()
     g.on('console',lambda m:errs.append(m.text) if m.type=='error' else None); g.on('pageerror',lambda e:errs.append(str(e)))
     g.goto(URL); g.wait_for_selector('.login')
@@ -204,6 +204,6 @@ with sync_playwright() as p:
     # Restablecer demo
     ev("A.doReset()"); g.wait_for_timeout(300); ok(ev("S.session.loggedIn")==False and g.locator('.login').count()==1,'restablecer demo')
     # Offline con SW
-    c2=b.new_context(viewport={'width':390,'height':844}); h=c2.new_page(); h.goto(URL); h.wait_for_function("navigator.serviceWorker.ready.then(()=>true)"); h.wait_for_timeout(600); h.reload(); h.wait_for_timeout(300); c2.set_offline(True); h.reload(); h.wait_for_selector('.login',timeout=4000); ok(True,'funciona sin conexión'); 
+    c2=b.new_context(locale='es-CL', viewport={'width':390,'height':844}); h=c2.new_page(); h.goto(URL); h.wait_for_function("navigator.serviceWorker.ready.then(()=>true)"); h.wait_for_timeout(600); h.reload(); h.wait_for_timeout(300); c2.set_offline(True); h.reload(); h.wait_for_selector('.login',timeout=4000); ok(True,'funciona sin conexión'); 
     b.close()
 print('\n'.join(l for l in log if l.startswith('FALLA')) or 'TODOS OK'); print(len(log),'comprobaciones'); print('CONSOLA:',errs[:8])

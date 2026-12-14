@@ -12,10 +12,10 @@ abre el ingreso con demo / demo ya escritos.
 ## Formato (obligatorio)
 - Logo: `tools/logo-original.png`; `tools/generar_iconos.py` genera `icons/logo.png`, `icons/escudo.png` y los íconos de instalación.
 - PWA instalable en iPhone, sin frameworks, sin CDN ni recursos externos, sin paso de compilación.
-- Archivos: `index.html` (HTML + CSS + JS juntos), `config.js` (conexión), `manifest.webmanifest`, `sw.js` (caché offline), `icons/` (180, 192, 512 px).
+- Archivos: `index.html` (HTML + CSS + JS juntos), `config.js` (conexión), `manifest.webmanifest`, `sw.js` (caché offline), `icons/` (180, 192, 512 px), `i18n/` (traducciones generadas).
 - Mobile-first 390 × 844, zonas seguras `env(safe-area-inset-*)`, metas Apple, a pantalla completa desde la pantalla de inicio.
 - Navegación por hash (`#/ruta`). En escritorio se ve centrado como un teléfono.
-- Todo en español de Chile; montos `$25.000`.
+- Se escribe todo en español de Chile (montos `$25.000`); se traduce al mostrarse (ver **Idiomas**).
 
 ## Diseño
 - Principal `#1F4E79`, acento `#1BAF7A`, fondos claros, modo oscuro automático (`prefers-color-scheme`).
@@ -121,6 +121,25 @@ Se cambia de rol desde **Perfil → Cambiar de rol** sin cerrar sesión.
 - **Varios deportes por club**; un jugador pertenece a **un solo club por deporte**.
 - **Pagos simulados** (Webpay / Mercado Pago de ejemplo, sin datos de tarjeta) que terminan en comprobante.
 - **Documentos verificables** con QR dibujado en SVG y código `MC-XXXX-XXXX` verificable en `#/verificar/:code`.
+
+## Idiomas
+Español (base), inglés, portugués y francés. El globo arriba a la derecha (ingreso, y en Inicio de cada cuenta) y "Idioma" en
+Perfil abren el selector; la elección queda en `localStorage.mc_lang` y recarga la página. Sin elección, sigue el idioma del
+teléfono (si no es uno de los cuatro, español).
+- **El código se sigue escribiendo solo en español.** Un script en `<head>` carga `i18n/{en,pt,fr}.js` y un `MutationObserver`
+  traduce al vuelo textos, `placeholder`, `aria-label`, `title` y `alt` (función `tr()`), incluidas fechas y los mensajes de
+  error de la base. Lo que va dentro de `data-notr` no se traduce. Los datos escritos por usuarios no se traducen.
+- **Al agregar o cambiar textos:** `python3 tools/i18n/extraer.py` deja los nuevos en `tools/i18n/pendientes.json`; se
+  traducen en `tools/i18n/textos.json` (`"español": ["inglés", "portugués", "francés"]`, o `null` si no se traduce, como
+  nombres propios) y `python3 tools/i18n/generar.py` regenera `i18n/*.js`. Las partes variables de un texto (`${...}` en el
+  código, `%` en SQL) son `\u0000` en la clave y `{1}`, `{2}`… en la traducción. Subir `?v=` en el `<head>` y en `sw.js`
+  junto con `CACHE`.
+- Frases que el código arma por partes y el extractor no ve: agregarlas a mano a `textos.json` como patrón.
+- Vocabulario: deportista = athlete / atleta / athlète; apoderado = guardian / responsável / tuteur; directivo = board member /
+  diretor / dirigeant; hábil = eligible / apto / éligible. En francés se tutea.
+- La planilla de carga masiva se descarga con los títulos en el idioma elegido y se lee en cualquiera de los cuatro.
+- Los correos de Supabase (confirmación, invitación, recuperar clave) siguen en un solo idioma.
+- Las pruebas con Playwright fijan `locale='es-CL'` para que la app salga en español.
 
 ## Reglas de negocio
 1. Incorporación (el texto se mantiene exacto y dice "jugador", aunque en el resto de la app es "deportista"): mensaje exacto "El club ha recibido su solicitud de incorporación. Cuando el club la acepte, aparecerá como jugador hábil." Estado "Pendiente" hasta que el directorio acepte.

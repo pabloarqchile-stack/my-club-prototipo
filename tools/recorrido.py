@@ -19,7 +19,7 @@ def slug(r): return r.strip('/').replace('/','-') or 'raiz'
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch()
-    c = b.new_context(viewport={'width':390,'height':844}, device_scale_factor=3, is_mobile=True, has_touch=True, service_workers='block')
+    c = b.new_context(locale='es-CL', viewport={'width':390,'height':844}, device_scale_factor=3, is_mobile=True, has_touch=True, service_workers='block')
     pg = c.new_page()
     pg.on('console', lambda m: errs.append((cur, m.text)) if m.type == 'error' else None)
     pg.on('pageerror', lambda e: errs.append((cur, str(e))))

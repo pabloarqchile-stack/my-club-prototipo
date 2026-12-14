@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>(function(){var l=null;try{l=localStorage.getItem('mc_lang')}catch(e){}if(!l){var n=(navigator.languages&&navigator.languages[0])||navigator.language||'es';l=n.slice(0,2).toLowerCase()}if(!/^(es|en|pt|fr)$/.test(l))l='es';document.documentElement.lang=l==='es'?'es-CL':l;if(l!=='es')document.write('<script src="i18n/'+l+'.js?v=38"><\/script>')})();</script>
 <style>
 /* ======================================================================
    SISTEMA DE DISEÑO
@@ -254,6 +255,9 @@ svg.fill path{fill:currentColor}
 .login .brand{display:block;width:min(56vw,216px);height:auto;margin:0 auto 22px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.35))}
 .login .card{color:var(--text)}
 .login .sec{color:rgba(255,255,255,.75)}
+.lang-btn{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:12px;z-index:5;display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border:1px solid rgba(255,255,255,.35);border-radius:20px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:13px;font-weight:700;letter-spacing:.04em}
+.lang-opt{display:flex;align-items:center;gap:12px;width:100%;padding:14px 12px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:16px;text-align:left}
+.lang-opt:last-child{border-bottom:0}.lang-opt .sp{flex:1}.lang-opt.on{font-weight:700;color:var(--ptext)}
 /* Documentos imprimibles */
 .docp{background:#fff;color:#1d2433;border-radius:12px;padding:22px 20px;box-shadow:var(--shadow);border:1px solid #e4e7ec;position:relative;overflow:hidden;margin-bottom:12px}
 .docp::before{content:"";position:absolute;inset:0;border:6px double #1F4E79;border-radius:12px;pointer-events:none;opacity:.25}
@@ -328,6 +332,118 @@ const rnd = () => (_rs = (_rs * 16807) % 2147483647) / 2147483647;
 const pick = a => a[Math.floor(rnd() * a.length)];
 const randInt = (a, b) => a + Math.floor(rnd() * (b - a + 1));
 const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+
+/* ----------------------------------------------------------------------
+   Idiomas. La interfaz se escribe en español y se traduce al pintarse:
+   cada texto, placeholder y aria-label que entra al documento se busca en
+   el diccionario del idioma (i18n/xx.js, cargado en <head>). Los textos con
+   datos (nombres, montos, fechas) se traducen con patrones: {1}, {2}...
+   ---------------------------------------------------------------------- */
+const LANGS = [['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français']];
+const LANG = (window.MC_I18N && window.MC_I18N.lang) || 'es';
+const I18 = (() => {
+  const d = window.MC_I18N; if (!d) return null;
+  const rx = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), by = new Map(), gen = [];
+  for (const [src, out] of d.p) {
+    const parts = src.split('\u0000'), lit = parts.join('').length;
+    const e = [new RegExp('^' + parts.map(rx).join('(.*?)') + '$', 's'), out, lit];
+    const k = parts[0].slice(0, 3).toLowerCase();
+    if (k.length === 3) { if (!by.has(k)) by.set(k, []); by.get(k).push(e); } else gen.push(e);
+  }
+  const cmp = (a, b) => b[2] - a[2];
+  by.forEach(l => l.sort(cmp)); gen.sort(cmp);
+  return { x: d.x, by, gen, memo: new Map(), D: d.d };
+})();
+const I18_ES = {
+  dias: ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'],
+  diasC: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
+  meses: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  mesesC: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+};
+// Fechas armadas en español dentro de un texto ("lunes 5 de marzo de 2026", "5 mar", "marzo 2026").
+function trDates(s) {
+  const D = I18 && I18.D; if (!D || !/\d|[a-záéíóú]{3}/i.test(s)) return s;
+  const E = I18_ES, alt = a => a.join('|'), ci = (a, w) => a.findIndex(x => x === w.toLowerCase());
+  const cap = (w, ref) => ref[0] === ref[0].toUpperCase() && ref[0] !== ref[0].toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w;
+  const fill = (f, o) => f.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
+  let t = s.replace(new RegExp(`\\b(?:(${alt(E.dias)}) )?(\\d{1,2}) de (${alt(E.meses)}) de (\\d{4})\\b`, 'gi'), (m, dw, dd, mm, yy) => {
+    const o = { d: dd, m: D.meses[ci(E.meses, mm)], y: yy, w: dw ? D.dias[ci(E.dias, dw)] : '' };
+    return cap(fill(dw ? D.fLong : D.fMed, o), m);
+  });
+  t = t.replace(new RegExp(`\\b(\\d{1,2}) de (${alt(E.meses)})\\b`, 'gi'), (m, dd, mm) => fill(D.fDM, { d: dd, m: D.meses[ci(E.meses, mm)] }));
+  t = t.replace(new RegExp(`\\b(${alt(E.meses)})(?: de)? (\\d{4})\\b`, 'gi'), (m, mm, yy) => cap(fill(D.fMY, { m: D.meses[ci(E.meses, mm)], y: yy }), m));
+  t = t.replace(new RegExp(`(^|[^\\wáéíóúñ])(?:(${alt(E.diasC)}) )?(\\d{1,2}) (${alt(E.mesesC)})(?: (\\d{4}))?(?![\\wáéíóúñ])`, 'gi'), (m, pre, dw, dd, mm, yy) =>
+    pre + fill(D.fShort, { w: dw ? D.diasC[ci(E.diasC, dw)] + ' ' : '', d: dd, m: D.mesesC[ci(E.mesesC, mm)], y: yy ? ' ' + yy : '' }));
+  t = t.replace(new RegExp(`^(${alt(E.dias)})$`, 'i'), (m, dw) => cap(D.dias[ci(E.dias, dw)], m));
+  t = t.replace(new RegExp(`^(${alt(E.meses)})$`, 'i'), (m, mm) => cap(D.meses[ci(E.meses, mm)], m));
+  return t;
+}
+function trPat(k, depth) {
+  const l = (I18.by.get(k.slice(0, 3).toLowerCase()) || []);
+  for (const list of [l, I18.gen]) for (const [re, out] of list) {
+    const m = k.match(re); if (!m) continue;
+    return out.replace(/\{(\d+)\}/g, (_, n) => trCore(m[+n] || '', depth + 1));
+  }
+}
+function trCore(s, depth = 0) {
+  const k = s.replace(/\s+/g, ' ').trim();
+  if (!k || !/[A-Za-zÀ-ÿ]/.test(k)) return s;
+  const a = s.match(/^\s*/)[0], b = s.slice(a.length + s.trim().length);
+  let t = I18.x[k];
+  if (t === undefined && depth < 3) t = trPat(k, depth);
+  if (t === undefined && depth < 3) {
+    // Partes separadas por " · ", número delante ("3 presentes") o dos puntos al final.
+    const sp = k.includes(' · ') ? ' · ' : /[.!?…] \S/.test(k) ? 1 : 0;
+    if (sp === 1) { // Varias oraciones: agrupa las que forman una frase conocida, de izquierda a derecha.
+      const p = k.split(/(?<=[.!?…]) (?=\S)/), q = []; let ch = false;
+      for (let i = 0; i < p.length;) { let j = p.length - (i === 0 ? 1 : 0), r;
+        for (; j > i + 1; j--) { const g = p.slice(i, j).join(' '); r = I18.x[g] ?? trPat(g, depth + 1); if (r !== undefined) break; }
+        if (j === i + 1) r = trCore(p[i], depth + 1);
+        if (r !== p.slice(i, j).join(' ')) ch = true; q.push(r); i = j; }
+      if (ch) t = q.join(' ');
+    } else if (sp) { const p = k.split(sp), q = p.map(x => trCore(x, depth + 1)); if (q.some((x, i) => x !== p[i])) t = q.join(sp); }
+    else {
+      const e = k.match(/^(.+?)(\s*[:.…!?·]+)$/); if (e) { const r = trCore(e[1], depth + 1); if (r !== e[1]) t = r + e[2]; }
+      const m = t === undefined && k.match(/^([-+$€%\d.,]+ |\p{Extended_Pictographic}\uFE0F? |· )(.+)$/u);
+      if (m) { let r = trCore(m[2], depth + 1);
+        if (r === m[2] && /^\p{Ll}/u.test(m[2])) { const c = m[2][0].toUpperCase() + m[2].slice(1), rc = trCore(c, depth + 1); if (rc !== c) r = rc[0].toLowerCase() + rc.slice(1); }
+        if (r !== m[2]) t = m[1] + r; } }
+  }
+  if (t === undefined) t = trDates(k);
+  return t === k ? s : a + t + b;
+}
+// Traducir un texto suelto (descargas, títulos). En español no hace nada.
+function tr(s) {
+  if (!I18 || s == null || s === '') return s;
+  s = String(s); const c = I18.memo.get(s); if (c !== undefined) return c;
+  const t = trCore(s); if (I18.memo.size > 20000) I18.memo.clear(); I18.memo.set(s, t); return t;
+}
+const I18_ATTR = ['placeholder', 'aria-label', 'title', 'alt'], I18_SET = new WeakMap();
+function trNode(n) {
+  if (n.nodeType === 3) {
+    const p = n.parentNode; if (!p || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE' || p.nodeName === 'TEXTAREA' || (p.closest && p.closest('[data-notr]'))) return;
+    const v = n.nodeValue; if (I18_SET.get(n) === v) return;
+    const t = tr(v); if (t !== v) { I18_SET.set(n, t); n.nodeValue = t; }
+    return;
+  }
+  if (n.nodeType !== 1 || n.nodeName === 'SCRIPT' || n.nodeName === 'STYLE' || n.hasAttribute('data-notr')) return;
+  const els = [n, ...n.querySelectorAll('[placeholder],[aria-label],[title],[alt]')];
+  for (const e of els) for (const at of I18_ATTR) { const v = e.getAttribute(at); if (v) { const t = tr(v); if (t !== v) e.setAttribute(at, t); } }
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let x; const l = [];
+  while ((x = w.nextNode())) l.push(x);
+  l.forEach(trNode);
+}
+if (I18) {
+  document.documentElement.lang = LANG;
+  trNode(document.body);
+  new MutationObserver(ms => {
+    for (const m of ms) {
+      if (m.type === 'childList') m.addedNodes.forEach(trNode);
+      else if (m.type === 'characterData') trNode(m.target);
+      else { const v = m.target.getAttribute(m.attributeName); if (v) { const t = tr(v); if (t !== v) m.target.setAttribute(m.attributeName, t); } }
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18_ATTR });
+}
 
 // --- Fechas ---
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -1386,7 +1502,7 @@ function render(nav) {
   if (!r.bare) {
     const title = typeof r.title === 'function' ? r.title(p) : r.title, c = unread();
     const rb = r.action && !gate ? r.action(p) : '';
-    hdr.innerHTML = `${r.root ? `<span class="hb">${LOGO(34)}</span>` : `<button class="hb" onclick="A.back()" aria-label="Volver">${icon('back', 26)}</button>`}<div class="ttl">${esc(title)}</div>${rb}${S.session.loggedIn && role() !== 'master' ? `<button class="hb" onclick="go('/notificaciones')" aria-label="Notificaciones">${icon('bell', 23)}${c ? `<span class="count">${c > 9 ? '9+' : c}</span>` : ''}</button>` : '<span class="hb ph"></span>'}`;
+    hdr.innerHTML = `${r.root ? `<span class="hb">${LOGO(34)}</span>` : `<button class="hb" onclick="A.back()" aria-label="Volver">${icon('back', 26)}</button>`}<div class="ttl">${esc(title)}</div>${rb}${r.path === '/inicio' || r.path === '/master' ? `<button class="hb" onclick="A.langSheet()" aria-label="Idioma">${icon('globe', 23)}</button>` : ''}${S.session.loggedIn && role() !== 'master' ? `<button class="hb" onclick="go('/notificaciones')" aria-label="Notificaciones">${icon('bell', 23)}${c ? `<span class="count">${c > 9 ? '9+' : c}</span>` : ''}</button>` : '<span class="hb ph"></span>'}`;
     tb.innerHTML = (TABS[role()] || []).filter(t => tileOk(t[0])).map(([k, l, ic, href]) => { const n = tabBadge(k); return `<button class="tab ${r.tab === k ? 'on' : ''}" onclick="go('${href}')" ${r.tab === k ? 'aria-current="page"' : ''}>${icon(ic, 24)}<span>${l}</span>${n ? `<span class="dot">${n}</span>` : ''}</button>`; }).join('');
   }
   view.innerHTML = html;
@@ -1492,11 +1608,14 @@ A.bioLogin = async () => {
 const DEMO_USER = 'demo';
 A.demoPick = () => sheet('Modo demo', `<p class="small muted center" style="margin:-8px 0 12px">Datos inventados, solo para consultar. Para ingresar datos, crea una cuenta. Elige un perfil; puedes cambiarlo en Perfil → Cambiar de rol.</p>` + list(Object.entries(ROLES).map(([k, v]) => li({ ic: v.icon, title: v.label, sub: v.desc, on: `A.setRole('${k}')` }))));
 // Enlace "Probar la demo" de la página web (?demo=1): el ingreso trae demo / demo escritos.
+// El equipo lo recuerda (también al abrir la app instalada) hasta que alguien entra con una cuenta real.
 const DEMO_LINK = new URLSearchParams(location.search).has('demo');
-const loginFill = () => DEMO_LINK ? [DEMO_USER, 'demo'] : HAS_DB ? ['', ''] : ['demo@myclub.cl', 'demo'];
+try { if (DEMO_LINK) localStorage.setItem('mc_demo', '1'); } catch (e) { }
+const demoFill = () => { try { return DEMO_LINK || localStorage.getItem('mc_demo') === '1'; } catch (e) { return DEMO_LINK; } };
+const loginFill = () => demoFill() || !HAS_DB ? [demoFill() ? DEMO_USER : 'demo@myclub.cl', 'demo'] : ['', ''];
 route('/login', {
-  public: true, bare: true, render: () => { const [fe, fp] = loginFill(); return `<div class="login"><img class="brand" src="icons/logo.png" alt="My Club">
-    <div class="card">${inp('lg-em', 'Email', `type="text" inputmode="email" ${fe ? `value="${fe}"` : ''} autocomplete="off" autocapitalize="off"`)}${inp('lg-pw', 'Clave', `type="password" ${fp ? `value="${fp}"` : ''} autocomplete="off" onkeydown="if(event.key==='Enter')A.login()"`)}<div class="err" id="lg-err"></div></div>
+  public: true, bare: true, render: () => { const [fe, fp] = loginFill(); return `<div class="login"><button class="lang-btn" onclick="A.langSheet()" aria-label="Idioma">${icon('globe', 20)}<span data-notr>${LANG.toUpperCase()}</span></button><img class="brand" src="icons/logo.png" alt="My Club">
+    <div class="card">${inp('lg-em', 'Email', `type="text" inputmode="email" ${fe ? `value="${fe}"` : ''} autocomplete="off" autocapitalize="off"`)}${inp('lg-pw', 'Clave', `type="password" ${fp ? `value="${fp}"` : ''} autocomplete="off" onkeydown="if(event.key==='Enter')A.login()"`)}${demoFill() ? '<div class="hint">Demo: email demo · clave demo</div>' : ''}<div class="err" id="lg-err"></div></div>
     ${btn('INGRESAR', 'A.login()', 'naranjo')}${bioGet() ? `<div class="mt8">${btn('INGRESAR CON FACE ID O HUELLA', 'A.bioLogin()', 'bio', 'lock')}</div>` : ''}<div class="mt8">${goBtn('REGISTRARSE', '/registro', 'calipso')}</div>${HAS_DB ? `<div class="center mt12"><a class="small" href="#/recuperar" style="color:#fff">RECUPERAR MI CLAVE</a></div>` : ''}</div>`; }
 });
 
@@ -1652,9 +1771,13 @@ route('/perfil', {
     ${goBtn('Editar perfil', '/perfil/editar', 's2', 'edit')}<div class="mt8"></div>
     ${S.session.real ? _master ? btn('Panel Master', 'A.mPanel()', 'naranjo', 'shield') : '' : btn('Cambiar de rol', 'A.roleSheet()', '', 'swap')}<div class="mt12"></div>${MB() ? list([li({ ic: 'card', color: 'teal', title: 'Mensualidad My Club', sub: MB().exempt ? 'Exento' : MC_ST[MB().state][0] + (mcPorPagar().length ? ' · por pagar ' + mcTotal(mcPorPagar()) : ' · al día'), href: '/mi-mensualidad' })]) : ''}${items}${clubInfo}
     ${S.session.real ? '' : `${sec('Modo demo')}<div class="card"><div class="row"><span class="ic c-gray">${icon('fast', 20)}</span><div class="sp"><div class="b">Simular paso del tiempo</div><div class="small muted">Fecha demo: ${fLong(today())}</div></div></div>${timeBtns()}</div><div class="card">${select('mc-sim2', 'Simular estado de pago a My Club', Object.entries(MC_ST).map(([k, v]) => [k, v[0]]), mcEstado(), `onchange="A.demoBillSet(this.value)"`)}<div class="hint">En revisión la app se ve en gris con un botón PAGAR amarillo; inhabilitada queda bloqueada con PAGAR en rojo.</div></div>`}
-    ${list([li({ ic: 'info', color: 'teal', title: 'Agregar a pantalla de inicio', on: 'A.installHelp()' }), li({ ic: 'chat', color: 'green', title: 'Ayuda y contacto', href: '/legal/contacto' }), li({ ic: 'shield', color: 'blue', title: 'Política de privacidad', href: '/legal/privacidad' }), li({ ic: 'doc', color: 'gray', title: 'Términos de uso', href: '/legal/terminos' }), ...(S.session.real ? [] : [li({ ic: 'refresh', color: 'orange', title: 'Restablecer demo', sub: 'Borra localStorage', on: 'A.resetDemo()' })]), li({ ic: 'logout', color: 'gray', title: 'Cerrar sesión', on: 'A.logout()' }), li({ ic: 'trash', color: 'red', title: 'Eliminar mi cuenta', on: 'A.deleteAsk()' })])}${S.session.real ? '' : '<div class="center tiny muted">My Club · prototipo MVP · datos ficticios</div>'}`;
+    ${list([li({ ic: 'globe', color: 'blue', title: 'Idioma', sub: LANGS.find(l => l[0] === LANG)[1], on: 'A.langSheet()' }), li({ ic: 'info', color: 'teal', title: 'Agregar a pantalla de inicio', on: 'A.installHelp()' }), li({ ic: 'chat', color: 'green', title: 'Ayuda y contacto', href: '/legal/contacto' }), li({ ic: 'shield', color: 'blue', title: 'Política de privacidad', href: '/legal/privacidad' }), li({ ic: 'doc', color: 'gray', title: 'Términos de uso', href: '/legal/terminos' }), ...(S.session.real ? [] : [li({ ic: 'refresh', color: 'orange', title: 'Restablecer demo', sub: 'Borra localStorage', on: 'A.resetDemo()' })]), li({ ic: 'logout', color: 'gray', title: 'Cerrar sesión', on: 'A.logout()' }), li({ ic: 'trash', color: 'red', title: 'Eliminar mi cuenta', on: 'A.deleteAsk()' })])}${S.session.real ? '' : '<div class="center tiny muted">My Club · prototipo MVP · datos ficticios</div>'}`;
   }
 });
+
+// --- Idioma: se guarda en el teléfono y la app se vuelve a abrir en ese idioma ---
+A.langSheet = () => sheet('Idioma', `<div class="card" style="padding:0 4px" data-notr>${LANGS.map(([k, n]) => `<button class="lang-opt ${k === LANG ? 'on' : ''}" onclick="A.setLang('${k}')"><span class="sp">${n}</span>${k === LANG ? icon('check', 20) : ''}</button>`).join('')}</div>`);
+A.setLang = l => { try { localStorage.setItem('mc_lang', l); } catch (e) { } if (l === LANG) { closeSheet(); return; } overlay('…'); location.reload(); };
 
 // --- Notificaciones ---
 A.openNotif = id => { const n = S.notifs.find(x => x.id === id); n.read = true; save(); go(n.href); };
@@ -2993,11 +3116,11 @@ function zipStore(files) { // ZIP sin compresión: [{ name, text }]
 }
 function cmXlsx(kind = 'jugador') {
   const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', k = CM[kind], L = 'ABCDEFGHIJ';
-  const head = k.cols.map((c, i) => `<c r="${L[i]}1" t="inlineStr" s="1"><is><t>${esc(c)}</t></is></c>`).join('');
+  const head = k.cols.map((c, i) => `<c r="${L[i]}1" t="inlineStr" s="1"><is><t>${esc(tr(c))}</t></is></c>`).join('');
   return zipStore([
     { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
     { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
-    { name: 'xl/workbook.xml', text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${k.hoja}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/workbook.xml', text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${esc(tr(k.hoja))}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
     { name: 'xl/styles.xml', text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>` },
     { name: 'xl/worksheets/sheet1.xml', text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${k.w.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" style="2" customWidth="1"/>`).join('')}</cols><sheetData><row r="1">${head}</row></sheetData></worksheet>` }
@@ -3059,14 +3182,16 @@ const waPhone = s => { let p = String(s || '').replace(/[\s\-().]/g, ''); if (/^
 const emailTaken = e => S.accounts.some(a => a.email === e) || S.invites.some(i => i.status === 'enviada' && i.email === e);
 function cmParse(rows, kind = 'jugador') {
   // Las columnas del apoderado dicen "apoderado": no se confunden con el email o el teléfono del deportista.
-  const norm = s => normTxt(s).replace(/[^a-z]/g, ''), h = (rows[0] || []).map(norm), isG = c => /apoderado|tutor/.test(c), find = (keys, i) => { const k = h.findIndex(c => !isG(c) && keys.some(x => c.includes(x))); return k >= 0 ? k : i; };
-  const hasHead = h.some(c => c === 'nombre' || c === 'rut' || c === 'email'), ap = kind !== 'jugador';
+  const norm = s => normTxt(s).replace(/[^a-z]/g, ''), h = (rows[0] || []).map(norm), isG = c => /apoderado|tutor|tuteur|guardian|responsavel|parent/.test(c), find = (keys, i) => { const k = h.findIndex(c => !isG(c) && keys.some(x => c.includes(x))); return k >= 0 ? k : i; };
+  // Títulos en español, inglés, portugués o francés.
+  const K = { nom: ['nombre', 'name', 'nome', 'nom'], mail: ['email', 'correo', 'mail', 'courriel'], tel: ['telefono', 'celular', 'fono', 'phone', 'telefone', 'telephone', 'whatsapp'], nac: ['nacimiento', 'fecha', 'birth', 'nascimento', 'naissance'] };
+  const hasHead = h.some(c => ['nombre', 'name', 'nome', 'nom', 'rut', 'email'].includes(c)), ap = kind !== 'jugador';
   if (hasHead && !ap && !h.includes('rut')) throw new Error('Esta planilla no tiene la columna RUT. Para deportistas usa la planilla que se descarga en Deportistas.');
   if (hasHead && ap && h.includes('rut')) throw new Error(`Esta es la planilla de deportistas. Para ${CM[kind].many}, descarga la planilla de ${CM[kind].many}.`);
-  const ix = ap ? [find(['nombre'], 0), -1, -1, find(['email', 'correo', 'mail'], 1), find(['telefono', 'celular', 'fono'], 2)] : [find(['nombre'], 0), find(['rut'], 1), find(['nacimiento', 'fecha'], 2), find(['email', 'correo', 'mail'], 3), find(['telefono', 'celular', 'fono'], 4)];
+  const ix = ap ? [find(K.nom, 0), -1, -1, find(K.mail, 1), find(K.tel, 2)] : [find(K.nom, 0), find(['rut'], 1), find(K.nac, 2), find(K.mail, 3), find(K.tel, 4)];
   // Deuda y descuento son opcionales: una planilla antigua con títulos y sin esas columnas se lee igual.
-  const opt = (keys, i, g = false) => hasHead ? h.findIndex(c => isG(c) === g && keys.some(x => c.includes(x))) : i, ixD = ap ? -1 : opt(['deuda', 'debe', 'saldo'], 8), ixP = ap ? -1 : opt(['descuento', 'dcto', 'beca'], 9);
-  const ixGN = ap ? -1 : hasHead ? h.findIndex(c => isG(c) && !/fono|telefono|celular|whatsapp|mail|correo|rut/.test(c)) : 5, ixGP = ap ? -1 : opt(['fono', 'telefono', 'celular', 'whatsapp'], 6, true), ixGE = ap ? -1 : opt(['email', 'correo', 'mail'], 7, true);
+  const opt = (keys, i, g = false) => hasHead ? h.findIndex(c => isG(c) === g && keys.some(x => c.includes(x))) : i, ixD = ap ? -1 : opt(['deuda', 'debe', 'saldo', 'debt', 'divida', 'dette'], 8), ixP = ap ? -1 : opt(['descuento', 'dcto', 'beca', 'discount', 'desconto', 'remise', 'reduction'], 9);
+  const ixGN = ap ? -1 : hasHead ? h.findIndex(c => isG(c) && !/fono|telefon|celular|whatsapp|phone|mail|correo|courriel|rut/.test(c)) : 5, ixGP = ap ? -1 : opt(K.tel, 6, true), ixGE = ap ? -1 : opt(K.mail, 7, true);
   const seen = new Set(), seenE = new Set(), hoy = today(), cell = (r, k) => (k < 0 ? '' : r[k] || '').trim();
   const data = rows.slice(hasHead ? 1 : 0).map((r, i) => ({ r, line: i + (hasHead ? 2 : 1) })).filter(x => x.r.some(Boolean)).slice(0, 1000);
   const pMails = new Set(data.map(x => cell(x.r, ix[3]).toLowerCase()).filter(Boolean)), gMails = new Set(data.map(x => cell(x.r, ixGE).toLowerCase()).filter(Boolean));
@@ -3965,7 +4090,7 @@ const openReg = () => HAS_DB && (!S.session.loggedIn || S.session.real);
 
 real('login', async () => {
   const e = $('#lg-err'); e.textContent = '';
-  try { await SB.signIn(val('lg-em').toLowerCase(), $('#lg-pw').value); afterEnter(await enterReal()); } catch (x) { e.textContent = x.message; }
+  try { await SB.signIn(val('lg-em').toLowerCase(), $('#lg-pw').value); try { localStorage.removeItem('mc_demo'); } catch (e) { } afterEnter(await enterReal()); } catch (x) { e.textContent = x.message; }
 }, () => { const e = val('lg-em').toLowerCase(); return HAS_DB && e !== DEMO_USER && !S.accounts.some(a => (a.demo || a.invited) && a.email === e); });
 real('logout', async () => { await SB.signOut(); S = load(); NAV.length = 0; replaceTo('/login'); });
 real('completeReg', async () => {

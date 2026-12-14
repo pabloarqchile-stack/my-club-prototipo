@@ -1,7 +1,7 @@
 // Service worker de My Club: permite abrir la app sin conexión.
 // Sube la versión al cambiar archivos para que los teléfonos reciban la actualización.
-const CACHE = 'myclub-v36';
-const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/logo.png', './icons/escudo.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'myclub-v38';
+const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/logo.png', './icons/escudo.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './i18n/en.js?v=38', './i18n/pt.js?v=38', './i18n/fr.js?v=38'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
